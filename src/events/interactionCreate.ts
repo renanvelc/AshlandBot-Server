@@ -1,0 +1,879 @@
+import {
+  ActionRowBuilder,
+  Collection,
+  Interaction,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+} from "discord.js";
+
+import { setupAllowlistCommand } from "../commands/setupAllowlist.js";
+import {
+  handleAllowlistButton,
+  handleAllowlistModal,
+} from "../handlers/allowlistHandler.js";
+
+
+import {
+  requestCloseTicket,
+  confirmCloseTicket,
+  cancelCloseTicket,
+} from "../handlers/closeTicket.js";
+
+import { pingCommand } from "../commands/ping.js";
+import { setupTicketCommand } from "../commands/setupTicket.js";
+import { createTicket } from "../handlers/ticketHandler.js";
+import { rankingCommand } from "../commands/ranking.js";
+import { handleRankingResetButton, rankingResetCommand } from "../commands/rankingReset.js";
+import { setupRulesCommand } from "../commands/setupRules.js";
+import { sendTicketCommand } from "../commands/sendTicket.js";
+import { propostaCommand } from "../commands/proposta.js";
+import { handlePropostaButton, handlePropostaModal } from "../handlers/propostaHandler.js";
+
+const commands = new Collection<string, any>();
+
+commands.set(pingCommand.data.name, pingCommand);
+commands.set(setupTicketCommand.data.name, setupTicketCommand);
+commands.set(setupAllowlistCommand.data.name, setupAllowlistCommand);
+commands.set(rankingCommand.data.name, rankingCommand);
+commands.set(rankingResetCommand.data.name, rankingResetCommand);
+commands.set(setupRulesCommand.data.name, setupRulesCommand);
+commands.set(sendTicketCommand.data.name, sendTicketCommand);
+commands.set(propostaCommand.data.name, propostaCommand);
+
+// ==========================================
+// MODAL - SUPORTE
+// ==========================================
+
+function createSupportModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("ticket_modal_suporte")
+    .setTitle("Solicitação de Suporte");
+
+  const subjectInput = new TextInputBuilder()
+    .setCustomId("support_subject")
+    .setLabel("Assunto")
+    .setPlaceholder("Qual é o problema?")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId("support_description")
+    .setLabel("Descrição do problema")
+    .setPlaceholder("Explique detalhadamente o problema...")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1000);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(subjectInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(descriptionInput)
+  );
+
+  return modal;
+}
+
+// ==========================================
+// MODAL - DENÚNCIA
+// ==========================================
+
+function createDenunciaModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("ticket_modal_denuncia")
+    .setTitle("Nova Denúncia");
+
+  const reasonInput = new TextInputBuilder()
+    .setCustomId("denuncia_reason")
+    .setLabel("Motivo da denúncia")
+    .setPlaceholder("Qual o motivo da denúncia?")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(200);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId("denuncia_description")
+    .setLabel("Descrição")
+    .setPlaceholder("Explique detalhadamente o ocorrido...")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  const evidenceInput = new TextInputBuilder()
+    .setCustomId("denuncia_evidence")
+    .setLabel("Provas")
+    .setPlaceholder("Envie links ou descreva as provas disponíveis")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(false)
+    .setMaxLength(1000);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(reasonInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(descriptionInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(evidenceInput)
+  );
+
+  return modal;
+}
+
+// ==========================================
+// MODAL - BUGS
+// ==========================================
+
+function createBugsModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("ticket_modal_bugs")
+    .setTitle("Reportar Bug");
+
+  const titleInput = new TextInputBuilder()
+    .setCustomId("bugs_title")
+    .setLabel("Título do bug")
+    .setPlaceholder("Ex: Veículo desaparece ao sair da garagem")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId("bugs_description")
+    .setLabel("Descrição do problema")
+    .setPlaceholder("Explique detalhadamente o que aconteceu...")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  const locationInput = new TextInputBuilder()
+    .setCustomId("bugs_location")
+    .setLabel("Onde aconteceu?")
+    .setPlaceholder("Ex: Garagem, hospital, cidade, interior...")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(200);
+
+  const stepsInput = new TextInputBuilder()
+    .setCustomId("bugs_steps")
+    .setLabel("Como reproduzir?")
+    .setPlaceholder("Explique os passos para reproduzir o problema...")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1000);
+
+  const evidenceInput = new TextInputBuilder()
+    .setCustomId("bugs_evidence")
+    .setLabel("Evidências")
+    .setPlaceholder("Links de vídeos, imagens ou outras evidências...")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(false)
+    .setMaxLength(1000);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(titleInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(descriptionInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(locationInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(stepsInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(evidenceInput)
+  );
+
+  return modal;
+}
+
+
+// ==========================================
+// MODAL - EVENTOS
+// ==========================================
+
+function createEventosModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("ticket_modal_eventos")
+    .setTitle("Solicitação de Evento");
+
+  const nameInput = new TextInputBuilder()
+    .setCustomId("eventos_name")
+    .setLabel("Nome do evento")
+    .setPlaceholder("Ex: Campeonato de Corrida")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const typeInput = new TextInputBuilder()
+    .setCustomId("eventos_type")
+    .setLabel("Tipo de evento")
+    .setPlaceholder("Ex: Corrida, festa, competição...")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId("eventos_description")
+    .setLabel("Descrição do evento")
+    .setPlaceholder("Explique como será o evento e o que você pretende realizar...")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  const dateInput = new TextInputBuilder()
+    .setCustomId("eventos_date")
+    .setLabel("Data / período")
+    .setPlaceholder("Ex: 30/08 às 20h")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const additionalInput = new TextInputBuilder()
+    .setCustomId("eventos_additional")
+    .setLabel("Informações adicionais")
+    .setPlaceholder("Links, observações ou outras informações...")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(false)
+    .setMaxLength(1000);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(nameInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(typeInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(descriptionInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+          .addComponents(dateInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(additionalInput)
+  );
+
+  return modal;
+}
+
+
+// ==========================================
+// MODAL - CREATORS
+// ==========================================
+
+function createCreatorsModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("ticket_modal_creators")
+    .setTitle("Atendimento de Creator");
+
+  const subjectInput = new TextInputBuilder()
+    .setCustomId("creators_subject")
+    .setLabel("Assunto")
+    .setPlaceholder("Ex: Parceria, divulgação, criação de conteúdo...")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId("creators_description")
+    .setLabel("Descreva sua solicitação")
+    .setPlaceholder(
+      "Explique detalhadamente o que você deseja tratar com a equipe..."
+    )
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(subjectInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(descriptionInput)
+  );
+
+  return modal;
+}
+
+
+// ==========================================
+// MODAL - LORE
+// ==========================================
+
+function createLoreModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("ticket_modal_lore")
+    .setTitle("Atendimento de Lore");
+
+  const subjectInput = new TextInputBuilder()
+    .setCustomId("lore_subject")
+    .setLabel("Assunto")
+    .setPlaceholder("Ex: Personagem, história, facção, evento de Lore...")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId("lore_description")
+    .setLabel("Descreva sua solicitação")
+    .setPlaceholder(
+      "Explique detalhadamente o que deseja tratar sobre a Lore..."
+    )
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(subjectInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(descriptionInput)
+  );
+
+  return modal;
+}
+
+
+// ==========================================
+// MODAL - FINANCEIRO
+// ==========================================
+
+function createFinanceiroModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("ticket_modal_financeiro")
+    .setTitle("Atendimento Financeiro");
+
+  const subjectInput = new TextInputBuilder()
+    .setCustomId("financeiro_subject")
+    .setLabel("Assunto")
+    .setPlaceholder(
+      "Ex: Pagamento, cobrança, problema financeiro..."
+    )
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId("financeiro_description")
+    .setLabel("Descreva sua solicitação")
+    .setPlaceholder(
+      "Explique detalhadamente o que aconteceu ou o que precisa..."
+    )
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(subjectInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(descriptionInput)
+  );
+
+  return modal;
+}
+
+
+// ==========================================
+// MODAL - DOAÇÕES
+// ==========================================
+
+function createDoacoesModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("ticket_modal_doacoes")
+    .setTitle("Doações");
+
+  const subjectInput = new TextInputBuilder()
+    .setCustomId("doacoes_subject")
+    .setLabel("Assunto")
+    .setPlaceholder("Sobre qual assunto deseja falar?")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId("doacoes_description")
+    .setLabel("Descrição")
+    .setPlaceholder("Explique detalhadamente sua solicitação...")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(subjectInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(descriptionInput)
+  );
+
+  return modal;
+}
+
+// ==========================================
+// HANDLE INTERACTION
+// ==========================================
+
+export async function handleInteraction(interaction: Interaction) {
+  try {
+    await handleInteractionSafely(interaction);
+  } catch (error) {
+    console.error("Erro não tratado ao processar interação:", error);
+
+    if (!interaction.isRepliable()) {
+      return;
+    }
+
+    try {
+      if (interaction.deferred) {
+        await interaction.editReply({
+          content: "❌ Ocorreu um erro ao processar sua solicitação. Tente novamente.",
+        });
+      } else if (interaction.replied) {
+        await interaction.followUp({
+          content: "❌ Ocorreu um erro ao processar sua solicitação. Tente novamente.",
+          ephemeral: true,
+        });
+      } else {
+        await interaction.reply({
+          content: "❌ Ocorreu um erro ao processar sua solicitação. Tente novamente.",
+          ephemeral: true,
+        });
+      }
+    } catch (responseError) {
+      console.error("Não foi possível enviar a resposta de erro da interação:", responseError);
+    }
+  }
+}
+
+async function handleInteractionSafely(interaction: Interaction) {
+
+  // ========================================
+  // SELECT MENU
+  // ========================================
+
+  if (interaction.isStringSelectMenu()) {
+    
+
+    if (interaction.customId === "ticket_type") {
+    
+
+      const type = interaction.values[0];
+
+      console.log(`🎫 Tipo selecionado: ${type}`);
+
+      if (type === "suporte") {
+        await interaction.showModal(createSupportModal());
+        return;
+      }
+
+      if (type === "denuncia") {
+        await interaction.showModal(createDenunciaModal());
+        return;
+      }
+
+  if (type === "bugs") {
+  await interaction.showModal(createBugsModal());
+  return;
+}
+
+if (type === "eventos") {
+  await interaction.showModal(createEventosModal());
+  return;
+}
+
+if (type === "creators") {
+  await interaction.showModal(createCreatorsModal());
+  return;
+}
+
+if (type === "lore") {
+  await interaction.showModal(createLoreModal());
+  return;
+}
+
+if (type === "financeiro") {
+  await interaction.showModal(createFinanceiroModal());
+  return;
+}
+
+if (type === "doacoes") {
+  await interaction.showModal(createDoacoesModal());
+  return;
+}
+
+      await interaction.reply({
+        content:
+          "⚠️ Este tipo de atendimento ainda está sendo configurado.",
+        ephemeral: true,
+      });
+
+      return;
+    }
+  }
+
+  // ========================================
+  // MODAIS
+  // ========================================
+
+  if (interaction.isModalSubmit()) {
+
+  if (interaction.customId === "proposta_modal") {
+    await handlePropostaModal(interaction);
+    return;
+  }
+
+  // ======================================
+  // ALLOWLIST
+  // ======================================
+
+if (
+  interaction.customId === "allowlist_modal" ||
+  interaction.customId.startsWith("allowlist_reject_modal_")
+) {
+  await handleAllowlistModal(interaction);
+  return;
+}
+  // --------------------------------------
+  // SUPORTE
+  // --------------------------------------
+
+  if (interaction.customId === "ticket_modal_suporte") {
+
+      const subject =
+        interaction.fields.getTextInputValue("support_subject");
+
+      const description =
+        interaction.fields.getTextInputValue("support_description");
+
+      await createTicket(
+        interaction,
+        "suporte",
+        {
+          subject,
+          description,
+        }
+      );
+
+      return;
+    }
+
+    // --------------------------------------
+    // DENÚNCIA
+    // --------------------------------------
+
+    if (interaction.customId === "ticket_modal_denuncia") {
+
+
+      const reason =
+        interaction.fields.getTextInputValue("denuncia_reason");
+
+      const description =
+        interaction.fields.getTextInputValue("denuncia_description");
+
+      const evidence =
+        interaction.fields.getTextInputValue("denuncia_evidence");
+
+      await createTicket(
+        interaction,
+        "denuncia",
+        {
+          reason,
+          description,
+          evidence,
+        }
+      );
+
+      return;
+    }
+
+// --------------------------------------
+// BUGS
+// --------------------------------------
+
+if (interaction.customId === "ticket_modal_bugs") {
+
+  const title =
+    interaction.fields.getTextInputValue("bugs_title");
+
+  const description =
+    interaction.fields.getTextInputValue("bugs_description");
+
+  const location =
+    interaction.fields.getTextInputValue("bugs_location");
+
+  const steps =
+    interaction.fields.getTextInputValue("bugs_steps");
+
+  const evidence =
+    interaction.fields.getTextInputValue("bugs_evidence");
+
+  await createTicket(
+    interaction,
+    "bugs",
+    {
+      subject: title,
+      description,
+      location,
+      steps,
+      evidence,
+    }
+  );
+
+  return;
+}
+
+// --------------------------------------
+// EVENTOS
+// --------------------------------------
+
+if (interaction.customId === "ticket_modal_eventos") {
+
+  const name =
+    interaction.fields.getTextInputValue("eventos_name");
+
+  const eventType =
+    interaction.fields.getTextInputValue("eventos_type");
+
+  const description =
+    interaction.fields.getTextInputValue("eventos_description");
+
+  const date =
+    interaction.fields.getTextInputValue("eventos_date");
+
+  const additional =
+    interaction.fields.getTextInputValue("eventos_additional");
+
+  await createTicket(
+    interaction,
+    "eventos",
+    {
+      subject: name,
+      reason: eventType,
+      description,
+      date,
+      evidence: additional,
+    }
+  );
+
+  return;
+}
+
+// --------------------------------------
+// CREATORS
+// --------------------------------------
+
+if (interaction.customId === "ticket_modal_creators") {
+
+  const subject =
+    interaction.fields.getTextInputValue("creators_subject");
+
+  const description =
+    interaction.fields.getTextInputValue("creators_description");
+
+  await createTicket(
+    interaction,
+    "creators",
+    {
+      subject,
+      description,
+    }
+  );
+
+  return;
+}
+
+
+// --------------------------------------
+// LORE
+// --------------------------------------
+
+if (interaction.customId === "ticket_modal_lore") {
+
+  const subject =
+    interaction.fields.getTextInputValue("lore_subject");
+
+  const description =
+    interaction.fields.getTextInputValue("lore_description");
+
+  await createTicket(
+    interaction,
+    "lore",
+    {
+      subject,
+      description,
+    }
+  );
+
+  return;
+}
+
+
+// --------------------------------------
+// FINANCEIRO
+// --------------------------------------
+
+if (interaction.customId === "ticket_modal_financeiro") {
+
+  const subject =
+    interaction.fields.getTextInputValue("financeiro_subject");
+
+  const description =
+    interaction.fields.getTextInputValue("financeiro_description");
+
+  await createTicket(
+    interaction,
+    "financeiro",
+    {
+      subject,
+      description,
+    }
+  );
+
+  return;
+}
+
+
+// --------------------------------------
+// DOAÇÕES
+// --------------------------------------
+
+if (interaction.customId === "ticket_modal_doacoes") {
+
+  const subject =
+    interaction.fields.getTextInputValue("doacoes_subject");
+
+  const description =
+    interaction.fields.getTextInputValue("doacoes_description");
+
+  await createTicket(
+    interaction,
+    "doacoes",
+    {
+      subject,
+      description,
+    }
+  );
+
+  return;
+}
+  }
+
+  // ========================================
+  // BOTÕES
+  // ========================================
+
+  if (interaction.isButton()) {
+
+    if (interaction.customId === "proposta_open" || interaction.customId === "proposta_close") {
+      await handlePropostaButton(interaction);
+      return;
+    }
+
+    if (interaction.customId.startsWith("ranking_reset_")) {
+      await handleRankingResetButton(interaction);
+      return;
+    }
+
+    console.log(`🔘 Botão clicado: ${interaction.customId}`);
+
+ // ======================================
+// ALLOWLIST
+// ======================================
+
+if (
+  interaction.customId === "allowlist_open" ||
+  interaction.customId === "allowlist_questionnaire_start" ||
+  interaction.customId === "allowlist_ticket_close" ||
+  interaction.customId.startsWith("allowlist_approve_") ||
+  interaction.customId.startsWith("allowlist_reject_")
+) {
+
+  console.log(
+    `🔥 Encaminhando para Allowlist: ${interaction.customId}`
+  );
+
+  await handleAllowlistButton(interaction);
+
+  return;
+}
+
+    // ======================================
+    // FECHAR TICKET
+    // ======================================
+
+    if (interaction.customId === "ticket_close") {
+      await requestCloseTicket(interaction);
+      return;
+    }
+
+    if (interaction.customId === "ticket_close_confirm") {
+      await confirmCloseTicket(interaction);
+      return;
+    }
+
+    if (interaction.customId === "ticket_close_cancel") {
+      await cancelCloseTicket(interaction);
+      return;
+    }
+
+    // ======================================
+    // CRIAR TICKET ANTIGO
+    // ======================================
+
+    if (interaction.customId === "ticket_create") {
+
+      const modal = new ModalBuilder()
+        .setCustomId("ticket_modal")
+        .setTitle("Abrir Ticket");
+
+      const reasonInput = new TextInputBuilder()
+        .setCustomId("ticket_reason")
+        .setLabel("Motivo do atendimento")
+        .setPlaceholder(
+          "Explique brevemente o motivo do seu ticket..."
+        )
+        .setStyle(TextInputStyle.Paragraph)
+        .setRequired(true)
+        .setMinLength(5)
+        .setMaxLength(1000);
+
+      const row =
+        new ActionRowBuilder<TextInputBuilder>()
+          .addComponents(reasonInput);
+
+      modal.addComponents(row);
+
+      await interaction.showModal(modal);
+
+      return;
+    }
+  }
+
+  // ========================================
+  // SLASH COMMANDS
+  // ========================================
+
+  if (interaction.isChatInputCommand()) {
+
+    const command =
+      commands.get(interaction.commandName);
+
+    if (!command) {
+      return;
+    }
+
+    await command.execute(interaction);
+
+    return;
+  }
+}

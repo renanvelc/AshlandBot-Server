@@ -1,0 +1,515 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelType,
+  EmbedBuilder,
+  GuildMember,
+  PermissionFlagsBits,
+} from "discord.js";
+import { splitLongEmbedFields } from "../utils/discordEmbed.js";
+
+interface TicketData {
+  name?: string;
+  age?: string;
+  history?: string;
+  id?: string;
+  reason?: string;
+  subject?: string;
+  description?: string;
+  evidence?: string;
+  steps?: string;
+  location?: string;
+  date?: string;
+}
+
+export async function createTicket(
+  interaction: any,
+  type: string,
+  data: TicketData
+) {
+  
+  if (!interaction.guild) {
+    return;
+  }
+
+  await interaction.deferReply({ ephemeral: true });
+
+  try {
+    const member = interaction.member as GuildMember;
+
+  const categoryIds: Record<string, string | undefined> = {
+  suporte: process.env.SUPPORT_TICKET_CATEGORY_ID,
+  denuncia: process.env.DENUNCIA_TICKET_CATEGORY_ID,
+  bugs: process.env.BUGS_TICKET_CATEGORY_ID,
+  eventos: process.env.EVENTOS_TICKET_CATEGORY_ID,
+  creators: process.env.CREATORS_TICKET_CATEGORY_ID,
+  lore: process.env.LORE_TICKET_CATEGORY_ID,
+  financeiro: process.env.FINANCEIRO_TICKET_CATEGORY_ID,
+  doacoes: process.env.DOACOES_TICKET_CATEGORY_ID,
+};
+
+const categoryId = categoryIds[type];
+
+    if (!categoryId) {
+      await interaction.editReply({
+        content: "❌ A categoria de tickets não foi configurada.",
+      });
+
+      return;
+    }
+
+    const adminRoleIds = process.env.ADMIN_ROLE_IDS
+      ?.split(",")
+      .map((id) => id.trim())
+      .filter(Boolean);
+
+    if (!adminRoleIds || adminRoleIds.length === 0) {
+      await interaction.editReply({
+        content: "❌ Nenhum cargo administrativo foi configurado.",
+      });
+
+      return;
+    }
+
+    /*
+     * Define o nome do ticket de acordo com o tipo.
+     */
+
+    const typeNames: Record<string, string> = {
+  suporte: "suporte",
+  denuncia: "denuncia",
+  bugs: "bugs",
+  eventos: "eventos",
+  creators: "creators",
+  lore: "lore",
+  financeiro: "financeiro",
+  doacoes: "doacoes",
+};
+
+    const ticketType = typeNames[type] ?? "ticket";
+
+    const username = member.user.username
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]/g, "");
+
+    const legacyTicketName = `${ticketType}-${username}`;
+    const ticketName = `${legacyTicketName}-${member.id}`;
+
+    /*
+     * Verifica se o usuário já possui um ticket desse tipo.
+     */
+
+    const existingTicket = interaction.guild.channels.cache.find(
+      (channel: any) =>
+        channel.type === ChannelType.GuildText &&
+        (channel.name === ticketName || channel.name === legacyTicketName)
+    );
+
+    if (existingTicket) {
+      await interaction.editReply({
+        content: `❌ Você já possui um ticket aberto: ${existingTicket}`,
+      });
+
+      return;
+    }
+
+    /*
+     * Permissões do ticket.
+     */
+
+    const permissionOverwrites = [
+      {
+        id: interaction.guild.roles.everyone.id,
+        deny: [PermissionFlagsBits.ViewChannel],
+      },
+
+      {
+        id: interaction.client.user.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+          PermissionFlagsBits.ManageChannels,
+        ],
+      },
+
+      {
+        id: member.id,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+        ],
+      },
+
+      ...adminRoleIds.map((roleId) => ({
+        id: roleId,
+        allow: [
+          PermissionFlagsBits.ViewChannel,
+          PermissionFlagsBits.SendMessages,
+          PermissionFlagsBits.ReadMessageHistory,
+        ],
+      })),
+    ];
+
+    /*
+ * Cria o canal dentro da categoria correspondente ao tipo.
+ */
+
+    const ticketChannel = await interaction.guild.channels.create({
+      name: ticketName,
+      type: ChannelType.GuildText,
+      parent: categoryId,
+      permissionOverwrites,
+    });
+
+    /*
+     * Botão para fechar o ticket.
+     */
+
+    const closeButton = new ButtonBuilder()
+      .setCustomId("ticket_close")
+      .setLabel("Fechar Ticket")
+      .setEmoji("🔒")
+      .setStyle(ButtonStyle.Danger);
+
+   const closeRow = new ActionRowBuilder<ButtonBuilder>()
+  .addComponents(closeButton);
+
+    /*
+     * Define o conteúdo da mensagem
+     * de acordo com o tipo do atendimento.
+     */
+
+/*
+ * Define o Embed da mensagem
+ * de acordo com o tipo do atendimento.
+ */
+
+let ticketEmbed: EmbedBuilder;
+
+if (type === "suporte") {
+  ticketEmbed = new EmbedBuilder()
+    .setTitle("🛠️ Solicitação de Suporte")
+    .setDescription(
+      `Olá, ${member}!\n\n` +
+      `Sua solicitação foi registrada. A equipe responsável irá atender você em breve.`
+    )
+    .addFields(
+      {
+        name: "👤 Usuário",
+        value: `${member}`,
+        inline: true,
+      },
+      {
+        name: "📋 Assunto",
+        value: data.subject ?? "Não informado",
+        inline: true,
+      },
+      {
+        name: "📝 Descrição",
+        value: data.description ?? "Não informado",
+        inline: false,
+      }
+    )
+    .setColor(0x5865F2)
+    .setFooter({
+      text: "Ashland RP • Sistema de Tickets",
+    })
+    .setTimestamp();
+
+} else if (type === "denuncia") {
+
+  ticketEmbed = new EmbedBuilder()
+    .setTitle("🚨 Nova Denúncia")
+    .setDescription(
+      "A denúncia foi registrada e será analisada pela equipe responsável."
+    )
+    .addFields(
+      {
+        name: "Denunciante",
+        value: `${member}`,
+        inline: true,
+      },
+      {
+        name: "Motivo",
+        value: data.reason ?? "Não informado",
+        inline: false,
+      },
+      {
+        name: "Descrição",
+        value: data.description ?? "Não informado",
+        inline: false,
+      },
+      {
+        name: "📎 Provas",
+        value: data.evidence ?? "Nenhuma prova informada.",
+        inline: false,
+      }
+    )
+    .setColor(0xED4245)
+    .setFooter({
+      text: "Ashland RP • Sistema de Tickets",
+    })
+    .setTimestamp();
+
+    } else if (type === "bugs") {
+
+  ticketEmbed = new EmbedBuilder()
+    .setTitle("⚙️ Novo Relatório de Bug")
+    .setDescription(
+      `Olá, ${member}!\n\n` +
+      `Seu relatório foi registrado e será analisado pela equipe responsável.`
+    )
+    .addFields(
+      {
+        name: "Usuário",
+        value: `${member}`,
+        inline: true,
+      },
+      {
+        name: "Título do bug",
+        value: data.subject ?? "Não informado",
+        inline: true,
+      },
+      {
+        name: "Onde aconteceu?",
+        value: data.location ?? "Não informado",
+        inline: false,
+      },
+      {
+        name: "Descrição",
+        value: data.description ?? "Não informado",
+        inline: false,
+      },
+      {
+        name: "Como reproduzir?",
+        value: data.steps ?? "Não informado",
+        inline: false,
+      },
+      {
+        name: "📎 Evidências",
+        value: data.evidence ?? "Nenhuma evidência informada.",
+        inline: false,
+      }
+    )
+    .setColor(0x8B0000)
+    .setFooter({
+      text: "Ashland RP • Sistema de Tickets",
+    })
+    .setTimestamp();
+
+    } else if (type === "eventos") {
+
+  ticketEmbed = new EmbedBuilder()
+    .setTitle("🎉 Solicitação de Evento")
+    .setDescription(
+      `Olá, ${member}!\n\n` +
+      `Sua solicitação de evento foi registrada e será analisada pela equipe responsável.`
+    )
+    .addFields(
+      {
+        name: "Usuário",
+        value: `${member}`,
+        inline: true,
+      },
+      {
+        name: "Nome do evento",
+        value: data.subject ?? "Não informado",
+        inline: true,
+      },
+      {
+        name: "Tipo de evento",
+        value: data.reason ?? "Não informado",
+        inline: true,
+      },
+      {
+        name: "Data / período",
+        value: data.date ?? "Não informado",
+        inline: true,
+      },
+      {
+        name: "Descrição",
+        value: data.description ?? "Não informado",
+        inline: false,
+      },
+      {
+        name: "💡 Informações adicionais",
+        value: data.evidence ?? "Nenhuma informação adicional.",
+        inline: false,
+      }
+    )
+    .setColor(0x8B0000)
+    .setFooter({
+      text: "Ashland RP • Sistema de Tickets",
+    })
+    .setTimestamp();
+
+    } else if (type === "creators") {
+
+  ticketEmbed = new EmbedBuilder()
+    .setTitle("🎥 Solicitação de Creator")
+    .setDescription(
+      "A solicitação foi registrada e será analisada pela equipe responsável."
+    )
+    .addFields(
+      {
+        name: "Usuário",
+        value: `${member}`,
+        inline: true,
+      },
+      {
+        name: "Assunto",
+        value: data.subject ?? "Não informado",
+        inline: true,
+      },
+      {
+        name: "Descrição",
+        value: data.description ?? "Não informado",
+        inline: false,
+      }
+    )
+    .setColor(0x8B0000)
+    .setFooter({
+      text: "Ashland RP • Sistema de Tickets",
+    })
+    .setTimestamp();
+
+    } else if (type === "lore") {
+
+  ticketEmbed = new EmbedBuilder()
+    .setTitle("📖 Solicitação de Lore")
+    .setDescription(
+      "A solicitação relacionada à Lore foi registrada e será analisada pela equipe responsável."
+    )
+    .addFields(
+      {
+        name: "Usuário",
+        value: `${member}`,
+        inline: true,
+      },
+      {
+        name: "Assunto",
+        value: data.subject ?? "Não informado",
+        inline: true,
+      },
+      {
+        name: "Descrição",
+        value: data.description ?? "Não informado",
+        inline: false,
+      }
+    )
+    .setColor(0x8B0000)
+    .setFooter({
+      text: "Ashland RP • Sistema de Tickets",
+    })
+    .setTimestamp();
+
+    } else if (type === "financeiro") {
+
+  ticketEmbed = new EmbedBuilder()
+    .setTitle("💰 Solicitação Financeira")
+    .setDescription(
+      "A solicitação financeira foi registrada e será analisada pela equipe responsável."
+    )
+    .addFields(
+      {
+        name: "Usuário",
+        value: `${member}`,
+        inline: true,
+      },
+      {
+        name: "Assunto",
+        value: data.subject ?? "Não informado",
+        inline: true,
+      },
+      {
+        name: "Descrição",
+        value: data.description ?? "Não informado",
+        inline: false,
+      }
+    )
+    .setColor(0x8B0000)
+    .setFooter({
+      text: "Ashland RP • Sistema de Tickets",
+    })
+    .setTimestamp();
+
+    } else if (type === "doacoes") {
+
+  ticketEmbed = new EmbedBuilder()
+    .setTitle("💝 Solicitação de Doação")
+    .setDescription(
+      "Sua solicitação relacionada a doações foi registrada e será analisada pela equipe responsável."
+    )
+    .addFields(
+      {
+        name: "Usuário",
+        value: `${member}`,
+        inline: true,
+      },
+      {
+        name: "Assunto",
+        value: data.subject ?? "Não informado",
+        inline: true,
+      },
+      {
+        name: "Descrição",
+        value: data.description ?? "Não informado",
+        inline: false,
+      }
+    )
+    .setColor(0x8B0000)
+    .setFooter({
+      text: "Ashland RP • Sistema de Tickets",
+    })
+    .setTimestamp();
+
+} else {
+
+  ticketEmbed = new EmbedBuilder()
+    .setTitle(`🎫 Ticket de ${member.user.username}`)
+    .setDescription(
+      `Olá, ${member}!\n\n` +
+      `Um membro da equipe irá atendê-lo em breve.`
+    )
+    .addFields({
+      name: "📋 Tipo",
+      value: ticketType,
+      inline: true,
+    })
+    .setColor(0x5865F2)
+    .setFooter({
+      text: "Ashland RP • Sistema de Tickets",
+    })
+    .setTimestamp();
+}
+
+/*
+ * Enviar mensagem inicial do ticket.
+ */
+
+await ticketChannel.send({
+  embeds: [splitLongEmbedFields(ticketEmbed)],
+  components: [closeRow],
+});
+
+    /*
+     * Confirmação para o usuário.
+     */
+
+    await interaction.editReply({
+      content: `✅ Seu ticket foi criado: ${ticketChannel}`,
+    });
+
+  } catch (error) {
+    console.error("❌ Erro ao criar ticket:", error);
+
+    if (interaction.deferred) {
+      await interaction.editReply({
+        content: "❌ Ocorreu um erro ao criar o ticket.",
+      });
+    }
+  }
+}
