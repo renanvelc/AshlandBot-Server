@@ -5,6 +5,7 @@ $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $envFile = Join-Path $projectRoot ".env"
+$envExampleFile = Join-Path $projectRoot ".env.example"
 $pm2 = Join-Path $projectRoot "node_modules\.bin\pm2.cmd"
 $ecosystemConfig = Join-Path $projectRoot "ecosystem.config.cjs"
 
@@ -25,6 +26,165 @@ function Invoke-CheckedCommand {
 
   if ($exitCode -ne 0) {
     throw "$FailureMessage Código de saída: $exitCode."
+  }
+}
+
+function Get-EnvFileEncoding {
+  param(
+    [Parameter(Mandatory)]
+    [string]$Path
+  )
+
+  $bytes = [System.IO.File]::ReadAllBytes($Path)
+
+  if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+    return [System.Text.UTF8Encoding]::new($true)
+  }
+
+  if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
+    return [System.Text.Encoding]::Unicode
+  }
+
+  if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) {
+    return [System.Text.Encoding]::BigEndianUnicode
+  }
+
+  return [System.Text.UTF8Encoding]::new($false)
+}
+
+function Get-EnvVariableNames {
+  param(
+    [Parameter(Mandatory)]
+    [string]$Path
+  )
+
+  $encoding = Get-EnvFileEncoding -Path $Path
+  foreach ($line in [System.IO.File]::ReadAllLines($Path, $encoding)) {
+    if ($line -match '^\s*(?:export\s+)?(?<Name>[A-Za-z_][A-Za-z0-9_]*)\s*=') {
+      $matches.Name
+    }
+  }
+}
+
+function ConvertFrom-SecureValue {
+  param(
+    [Parameter(Mandatory)]
+    [System.Security.SecureString]$SecureValue
+  )
+
+  $valuePointer = [IntPtr]::Zero
+  try {
+    $valuePointer = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($SecureValue)
+    return [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($valuePointer)
+  } finally {
+    if ($valuePointer -ne [IntPtr]::Zero) {
+      [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($valuePointer)
+    }
+  }
+}
+
+function Sync-EnvFile {
+  param(
+    [Parameter(Mandatory)]
+    [string]$ExamplePath,
+
+    [Parameter(Mandatory)]
+    [string]$TargetPath
+  )
+
+  Write-Host "Verificando configurações do .env..."
+
+  if (-not (Test-Path -LiteralPath $ExamplePath -PathType Leaf)) {
+    throw "Arquivo .env.example não encontrado após a atualização. npm e build não foram executados."
+  }
+
+  $existingNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+  foreach ($name in @(Get-EnvVariableNames -Path $TargetPath)) {
+    [void]$existingNames.Add($name)
+  }
+
+  $requiredNames = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+  $missingNames = [System.Collections.Generic.List[string]]::new()
+  foreach ($name in @(Get-EnvVariableNames -Path $ExamplePath)) {
+    if ($requiredNames.Add($name) -and -not $existingNames.Contains($name)) {
+      [void]$missingNames.Add($name)
+    }
+  }
+
+  if ($missingNames.Count -eq 0) {
+    Write-Host "Todas as variáveis obrigatórias estão configuradas."
+    return
+  }
+
+  $pendingValues = [System.Collections.Generic.List[object]]::new()
+  try {
+    foreach ($name in $missingNames) {
+      Write-Host ""
+      Write-Host "Nova variável encontrada: $name" -ForegroundColor Yellow
+
+      $isSensitive = $name -match '(?i)(TOKEN|PASSWORD|SECRET|KEY|PRIVATE)'
+      if ($isSensitive) {
+        $secureValue = Read-Host "Digite o valor para $name" -AsSecureString
+        if ($null -eq $secureValue -or $secureValue.Length -eq 0) {
+          if ($null -ne $secureValue) {
+            $secureValue.Dispose()
+          }
+          throw "A variável $name ficou sem valor. A atualização foi interrompida antes de npm, build e PM2."
+        }
+
+        [void]$pendingValues.Add([PSCustomObject]@{
+          Name = $name
+          IsSensitive = $true
+          Value = $secureValue
+        })
+      } else {
+        $value = Read-Host "Digite o valor para $name"
+        if ([string]::IsNullOrWhiteSpace($value)) {
+          throw "A variável $name ficou sem valor. A atualização foi interrompida antes de npm, build e PM2."
+        }
+
+        [void]$pendingValues.Add([PSCustomObject]@{
+          Name = $name
+          IsSensitive = $false
+          Value = $value
+        })
+      }
+    }
+
+    $newLines = [System.Collections.Generic.List[string]]::new()
+    foreach ($pendingValue in $pendingValues) {
+      $valueToWrite = if ($pendingValue.IsSensitive) {
+        ConvertFrom-SecureValue -SecureValue $pendingValue.Value
+      } else {
+        [string]$pendingValue.Value
+      }
+
+      [void]$newLines.Add("$($pendingValue.Name)=$valueToWrite")
+      $valueToWrite = $null
+    }
+
+    $targetEncoding = Get-EnvFileEncoding -Path $TargetPath
+    $currentContent = [System.IO.File]::ReadAllText($TargetPath, $targetEncoding)
+    $leadingNewLine = if (
+      $currentContent.Length -gt 0 -and
+      -not $currentContent.EndsWith("`r") -and
+      -not $currentContent.EndsWith("`n")
+    ) { [Environment]::NewLine } else { "" }
+
+    $textToAppend = $leadingNewLine + ($newLines -join [Environment]::NewLine) + [Environment]::NewLine
+    [System.IO.File]::AppendAllText($TargetPath, $textToAppend, $targetEncoding)
+    $textToAppend = $null
+
+    foreach ($pendingValue in $pendingValues) {
+      Write-Host "Valor salvo com sucesso para $($pendingValue.Name)."
+    }
+    Write-Host "Todas as variáveis obrigatórias estão configuradas."
+  } finally {
+    foreach ($pendingValue in $pendingValues) {
+      if ($pendingValue.IsSensitive -and $null -ne $pendingValue.Value) {
+        $pendingValue.Value.Dispose()
+      }
+    }
   }
 }
 
@@ -78,6 +238,14 @@ if ($currentBranchName -ne "main") {
   throw "A atualização foi interrompida porque a branch atual é '$branchDescription'. Use a branch 'main'."
 }
 
+$trackedEnvFile = @(& $git -C $projectRoot ls-files -- ".env")
+if ($LASTEXITCODE -ne 0) {
+  throw "Não foi possível verificar se o .env está protegido do Git. Código de saída: $LASTEXITCODE."
+}
+if ($trackedEnvFile.Count -gt 0) {
+  throw "O arquivo .env está versionado pelo Git. A atualização foi interrompida para proteger as configurações locais."
+}
+
 $trackedChanges = @(& $git -C $projectRoot status --porcelain --untracked-files=no)
 if ($LASTEXITCODE -ne 0) {
   throw "Não foi possível verificar alterações locais. Código de saída: $LASTEXITCODE."
@@ -99,6 +267,8 @@ Invoke-CheckedCommand `
   -Executable $git `
   -CommandArguments @("-C", $projectRoot, "pull", "--ff-only", "origin", "main") `
   -FailureMessage "git pull --ff-only origin main falhou. O repositório pode estar divergente; npm e build não foram executados."
+
+Sync-EnvFile -ExamplePath $envExampleFile -TargetPath $envFile
 
 Set-Location -LiteralPath $projectRoot
 
@@ -158,4 +328,4 @@ Invoke-CheckedCommand `
   -CommandArguments @("save") `
   -FailureMessage "O processo foi atualizado, mas pm2 save falhou."
 
-Write-Host "Atualização concluída com sucesso. O .env e os bancos SQLite não foram alterados." -ForegroundColor Green
+Write-Host "Atualização concluída com sucesso. Novas configurações foram sincronizadas sem substituir valores existentes; os bancos SQLite não foram alterados." -ForegroundColor Green
