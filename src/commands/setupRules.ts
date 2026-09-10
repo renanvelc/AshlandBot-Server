@@ -55,7 +55,7 @@ export const setupRulesCommand = {
         "Acesse o botão abaixo para consultar todas as regras."
       )
       .setColor(0x8B0000)
-      .setFooter({ text: "Ashland RP • Regras do Servidor" });
+      .setFooter({ text: "Ashland Roleplay • Regras do Servidor" });
 
     const button = new ButtonBuilder()
       .setLabel("Ver regras")

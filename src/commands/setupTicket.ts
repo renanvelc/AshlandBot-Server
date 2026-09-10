@@ -32,14 +32,14 @@ export const setupTicketCommand = {
 
   async execute(interaction: ChatInputCommandInteraction) {
     const ticketEmbed = new EmbedBuilder()
-      .setTitle("🎫 Central de Atendimento")
+      .setTitle("Central de Atendimento")
       .setDescription(
         "Bem-vindo à **Central de Atendimento do Ashland RP**.\n\n" +
         "Precisa de ajuda ou deseja entrar em contato com nossa equipe?\n\n" +
         "Selecione abaixo o **tipo de atendimento** que melhor corresponde à sua necessidade."
       )
       .setColor(0x8B0000)
-      .setFooter({ text: "Ashland RP • Central de Atendimento" })
+      .setFooter({ text: "Ashland Roleplay • Todos os direitos reservados" })
       .setTimestamp();
 
     await interaction.reply({

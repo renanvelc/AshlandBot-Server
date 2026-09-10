@@ -33,6 +33,11 @@ import {
   handleSuggestionVoteButton,
   isSuggestionVoteCustomId,
 } from "../handlers/suggestionVoteHandler.js";
+import {
+  handleSuggestionResetButton,
+  isSuggestionResetCustomId,
+  sugestoesCommand,
+} from "../commands/sugestoes.js";
 
 const commands = new Collection<string, any>();
 
@@ -44,6 +49,7 @@ commands.set(rankingResetCommand.data.name, rankingResetCommand);
 commands.set(setupRulesCommand.data.name, setupRulesCommand);
 commands.set(sendTicketCommand.data.name, sendTicketCommand);
 commands.set(propostaCommand.data.name, propostaCommand);
+commands.set(sugestoesCommand.data.name, sugestoesCommand);
 
 // ==========================================
 // MODAL - SUPORTE
@@ -777,6 +783,11 @@ if (interaction.customId === "ticket_modal_doacoes") {
   // ========================================
 
   if (interaction.isButton()) {
+
+    if (isSuggestionResetCustomId(interaction.customId)) {
+      await handleSuggestionResetButton(interaction);
+      return;
+    }
 
     if (isSuggestionVoteCustomId(interaction.customId)) {
       await handleSuggestionVoteButton(interaction);

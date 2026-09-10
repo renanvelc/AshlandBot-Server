@@ -20,6 +20,7 @@ import { setupRulesCommand } from "./commands/setupRules.js";
 import { sendTicketCommand } from "./commands/sendTicket.js";
 import { propostaCommand } from "./commands/proposta.js";
 import { handleMessageCreate } from "./events/messageCreate.js";
+import { sugestoesCommand } from "./commands/sugestoes.js";
 
 // ==========================================
 // CONFIGURAÇÕES
@@ -95,6 +96,7 @@ async function registerCommands() {
     setupRulesCommand.data.toJSON(),
     sendTicketCommand.data.toJSON(),
     propostaCommand.data.toJSON(),
+    sugestoesCommand.data.toJSON(),
   ];
 
   console.log("🧹 Limpando comandos antigos...");

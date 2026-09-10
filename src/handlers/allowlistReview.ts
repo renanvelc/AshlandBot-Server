@@ -180,7 +180,7 @@ export async function sendAllowlistReview(
       .setColor(0xFEE75C)
       .setFooter({
         text:
-          "Ashland RP • Sistema de Allowlist",
+          "Ashland Roleplay • Todos os direitos reservados",
       })
       .setTimestamp();
 

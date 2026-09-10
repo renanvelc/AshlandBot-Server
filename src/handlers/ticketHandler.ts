@@ -191,38 +191,38 @@ let ticketEmbed: EmbedBuilder;
 
 if (type === "suporte") {
   ticketEmbed = new EmbedBuilder()
-    .setTitle("🛠️ Solicitação de Suporte")
+    .setTitle("Solicitação de Suporte")
     .setDescription(
       `Olá, ${member}!\n\n` +
       `Sua solicitação foi registrada. A equipe responsável irá atender você em breve.`
     )
     .addFields(
       {
-        name: "👤 Usuário",
+        name: "Usuário",
         value: `${member}`,
         inline: true,
       },
       {
-        name: "📋 Assunto",
+        name: "Assunto",
         value: data.subject ?? "Não informado",
         inline: true,
       },
       {
-        name: "📝 Descrição",
+        name: "Descrição",
         value: data.description ?? "Não informado",
         inline: false,
       }
     )
     .setColor(0x5865F2)
     .setFooter({
-      text: "Ashland RP • Sistema de Tickets",
+      text: "Ashland Roleplay • Todos os direitos reservados",
     })
     .setTimestamp();
 
 } else if (type === "denuncia") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("🚨 Nova Denúncia")
+    .setTitle("Nova Denúncia")
     .setDescription(
       "A denúncia foi registrada e será analisada pela equipe responsável."
     )
@@ -243,21 +243,21 @@ if (type === "suporte") {
         inline: false,
       },
       {
-        name: "📎 Provas",
+        name: "Provas",
         value: data.evidence ?? "Nenhuma prova informada.",
         inline: false,
       }
     )
     .setColor(0xED4245)
     .setFooter({
-      text: "Ashland RP • Sistema de Tickets",
+      text: "Ashland Roleplay • Todos os direitos reservados",
     })
     .setTimestamp();
 
     } else if (type === "bugs") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("⚙️ Novo Relatório de Bug")
+    .setTitle("Novo Relatório de Bug")
     .setDescription(
       `Olá, ${member}!\n\n` +
       `Seu relatório foi registrado e será analisado pela equipe responsável.`
@@ -289,21 +289,21 @@ if (type === "suporte") {
         inline: false,
       },
       {
-        name: "📎 Evidências",
+        name: "Evidências",
         value: data.evidence ?? "Nenhuma evidência informada.",
         inline: false,
       }
     )
     .setColor(0x8B0000)
     .setFooter({
-      text: "Ashland RP • Sistema de Tickets",
+      text: "Ashland Roleplay • Todos os direitos reservados",
     })
     .setTimestamp();
 
     } else if (type === "eventos") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("🎉 Solicitação de Evento")
+    .setTitle("Solicitação de Evento")
     .setDescription(
       `Olá, ${member}!\n\n` +
       `Sua solicitação de evento foi registrada e será analisada pela equipe responsável.`
@@ -335,21 +335,21 @@ if (type === "suporte") {
         inline: false,
       },
       {
-        name: "💡 Informações adicionais",
+        name: "Informações adicionais",
         value: data.evidence ?? "Nenhuma informação adicional.",
         inline: false,
       }
     )
     .setColor(0x8B0000)
     .setFooter({
-      text: "Ashland RP • Sistema de Tickets",
+      text: "Ashland Roleplay • Todos os direitos reservados",
     })
     .setTimestamp();
 
     } else if (type === "creators") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("🎥 Solicitação de Creator")
+    .setTitle("Solicitação de Creator")
     .setDescription(
       "A solicitação foi registrada e será analisada pela equipe responsável."
     )
@@ -372,14 +372,14 @@ if (type === "suporte") {
     )
     .setColor(0x8B0000)
     .setFooter({
-      text: "Ashland RP • Sistema de Tickets",
+      text: "Ashland Roleplay • Todos os direitos reservados",
     })
     .setTimestamp();
 
     } else if (type === "lore") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("📖 Solicitação de Lore")
+    .setTitle("Solicitação de Lore")
     .setDescription(
       "A solicitação relacionada à Lore foi registrada e será analisada pela equipe responsável."
     )
@@ -402,14 +402,14 @@ if (type === "suporte") {
     )
     .setColor(0x8B0000)
     .setFooter({
-      text: "Ashland RP • Sistema de Tickets",
+      text: "Ashland Roleplay • Todos os direitos reservados",
     })
     .setTimestamp();
 
     } else if (type === "financeiro") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("💰 Solicitação Financeira")
+    .setTitle("Solicitação Financeira")
     .setDescription(
       "A solicitação financeira foi registrada e será analisada pela equipe responsável."
     )
@@ -432,14 +432,14 @@ if (type === "suporte") {
     )
     .setColor(0x8B0000)
     .setFooter({
-      text: "Ashland RP • Sistema de Tickets",
+      text: "Ashland Roleplay • Todos os direitos reservados",
     })
     .setTimestamp();
 
     } else if (type === "doacoes") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("💝 Solicitação de Doação")
+    .setTitle("Solicitação de Doação")
     .setDescription(
       "Sua solicitação relacionada a doações foi registrada e será analisada pela equipe responsável."
     )
@@ -462,26 +462,26 @@ if (type === "suporte") {
     )
     .setColor(0x8B0000)
     .setFooter({
-      text: "Ashland RP • Sistema de Tickets",
+      text: "Ashland Roleplay • Todos os direitos reservados",
     })
     .setTimestamp();
 
 } else {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle(`🎫 Ticket de ${member.user.username}`)
+    .setTitle(`Ticket de ${member.user.username}`)
     .setDescription(
       `Olá, ${member}!\n\n` +
       `Um membro da equipe irá atendê-lo em breve.`
     )
     .addFields({
-      name: "📋 Tipo",
+      name: "Tipo",
       value: ticketType,
       inline: true,
     })
     .setColor(0x5865F2)
     .setFooter({
-      text: "Ashland RP • Sistema de Tickets",
+      text: "Ashland Roleplay • Todos os direitos reservados",
     })
     .setTimestamp();
 }

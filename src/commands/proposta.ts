@@ -54,7 +54,7 @@ export const propostaCommand = {
         "Clique no botão abaixo para iniciar sua proposta."
       )
       .setColor(0x8B0000)
-      .setFooter({ text: "Ashland RP • Sistema de Propostas" })
+      .setFooter({ text: "Ashland Roleplay • Todos os direitos reservados" })
       .setTimestamp();
 
     const button = new ButtonBuilder()

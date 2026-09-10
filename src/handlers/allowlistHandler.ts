@@ -492,7 +492,7 @@ if (isRejection) {
           )
           .setColor(0x57F287)
           .setFooter({
-            text: "Ashland RP • Sistema de Allowlist",
+            text: "Ashland Roleplay • Todos os direitos reservados",
           })
           .setTimestamp();
 
@@ -1133,7 +1133,7 @@ console.log("========================================");
       )
       .setColor(0x8B0000)
       .setFooter({
-        text: "Ashland RP • Sistema de Allowlist",
+        text: "Ashland Roleplay • Todos os direitos reservados",
       })
       .setTimestamp();
 
@@ -1433,7 +1433,7 @@ const messageId = rejectionData.reviewMessageId;
         )
         .setColor(0xED4245)
         .setFooter({
-          text: "Ashland RP • Sistema de Allowlist",
+          text: "Ashland Roleplay • Todos os direitos reservados",
         })
         .setTimestamp();
 

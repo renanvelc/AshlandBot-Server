@@ -4,6 +4,7 @@ import {
 } from "discord.js";
 import type {
   Suggestion,
+  SuggestionVoteCounts,
   SuggestionVoteType,
 } from "../data/suggestionStore.js";
 import { suggestionStore } from "../data/suggestionStore.js";
@@ -18,6 +19,12 @@ interface ParsedSuggestionVote {
 }
 
 const suggestionVoteQueues = new Map<number, Promise<void>>();
+const suggestionMessageUpdateQueues = new Map<number, Promise<void>>();
+
+interface SuggestionVoteExecution {
+  replyPromise: Promise<unknown>;
+  messageUpdatePromise?: Promise<void>;
+}
 
 function parseSuggestionVoteCustomId(customId: string): ParsedSuggestionVote | undefined {
   const match = suggestionVoteCustomIdPattern.exec(customId);
@@ -84,14 +91,14 @@ function buildVoteFeedback(
   const nextLabel = voteLabel(nextVote);
 
   if (!previousVote) {
-    return `Seu voto foi registrado como ${nextLabel}.`;
+    return `Voto registrado: ${nextLabel}.`;
   }
 
   if (previousVote === nextVote) {
-    return `Você já votou em ${nextLabel} nesta sugestão.`;
+    return "Seu voto foi removido.";
   }
 
-  return `Seu voto foi alterado para ${nextLabel}.`;
+  return `Voto atualizado: ${nextLabel}.`;
 }
 
 function logVoteError(
@@ -106,22 +113,87 @@ function logVoteError(
   );
 }
 
-async function editFeedback(
+function replyEphemeral(
   interaction: ButtonInteraction,
   suggestionId: number | "indisponível",
   content: string,
+): Promise<unknown> {
+  return interaction
+    .reply({ content, flags: MessageFlags.Ephemeral })
+    .catch((error: unknown) => {
+      logVoteError(suggestionId, interaction.user.id, "responder-interação", error);
+      throw error;
+    });
+}
+
+async function followUpVisualFailure(
+  interaction: ButtonInteraction,
+  suggestionId: number,
 ): Promise<void> {
+  if (!interaction.replied) {
+    return;
+  }
+
   try {
-    await interaction.editReply({ content });
+    await interaction.followUp({
+      content:
+        "Seu voto foi salvo, mas a exibição pública não pôde ser atualizada.",
+      flags: MessageFlags.Ephemeral,
+    });
   } catch (error) {
-    logVoteError(suggestionId, interaction.user.id, "responder-interação", error);
+    logVoteError(suggestionId, interaction.user.id, "avisar-falha-visual", error);
   }
 }
 
-async function processSuggestionVote(
+async function updateSuggestionMessage(
+  interaction: ButtonInteraction,
+  suggestion: Suggestion,
+  counts: SuggestionVoteCounts,
+  replyPromise: Promise<unknown>,
+): Promise<void> {
+  await replyPromise.catch(() => undefined);
+
+  try {
+    await interaction.message.edit({
+      components: buildSuggestionView({
+        suggestionId: suggestion.id,
+        content: suggestion.content,
+        authorId: suggestion.authorId,
+        authorDisplayName: suggestion.authorDisplayName,
+        createdAt: suggestion.createdAt,
+        agree: counts.agree,
+        disagree: counts.disagree,
+        total: counts.total,
+      }),
+    });
+  } catch (error) {
+    logVoteError(suggestion.id, interaction.user.id, "atualizar-mensagem", error);
+    await followUpVisualFailure(interaction, suggestion.id);
+  }
+}
+
+async function enqueueSuggestionMessageUpdate(
+  suggestionId: number,
+  task: () => Promise<void>,
+): Promise<void> {
+  const previous = suggestionMessageUpdateQueues.get(suggestionId) ?? Promise.resolve();
+  const queued = previous.catch(() => undefined).then(task);
+
+  suggestionMessageUpdateQueues.set(suggestionId, queued);
+
+  try {
+    await queued;
+  } finally {
+    if (suggestionMessageUpdateQueues.get(suggestionId) === queued) {
+      suggestionMessageUpdateQueues.delete(suggestionId);
+    }
+  }
+}
+
+function processSuggestionVoteState(
   interaction: ButtonInteraction,
   parsedVote: ParsedSuggestionVote,
-): Promise<void> {
+): SuggestionVoteExecution {
   const { suggestionId, vote } = parsedVote;
   let stage = "validar-interação";
 
@@ -133,12 +205,13 @@ async function processSuggestionVote(
       console.warn(
         `[Sugestões] sugestão=${suggestionId} usuário=${interaction.user.id} etapa=${stage}: ${invalidReason}`,
       );
-      await editFeedback(
-        interaction,
-        suggestionId,
-        "Não foi possível validar esta votação.",
-      );
-      return;
+      return {
+        replyPromise: replyEphemeral(
+          interaction,
+          suggestionId,
+          "Não foi possível validar esta votação.",
+        ),
+      };
     }
 
     stage = "consultar-voto-anterior";
@@ -147,40 +220,28 @@ async function processSuggestionVote(
       interaction.user.id,
     )?.vote;
 
-    stage = "registrar-voto";
-    const counts = suggestionStore.recordVote(
-      suggestionId,
-      interaction.user.id,
-      vote,
-    );
-    const feedback = buildVoteFeedback(previousVote, vote);
+    let counts: SuggestionVoteCounts;
 
-    stage = "atualizar-mensagem";
-    try {
-      await interaction.message.edit({
-        components: buildSuggestionView({
-          suggestionId: suggestion.id,
-          content: suggestion.content,
-          authorId: suggestion.authorId,
-          authorDisplayName: suggestion.authorDisplayName,
-          createdAt: suggestion.createdAt,
-          agree: counts.agree,
-          disagree: counts.disagree,
-          total: counts.total,
-        }),
-      });
-    } catch (error) {
-      logVoteError(suggestionId, interaction.user.id, stage, error);
-      await editFeedback(
-        interaction,
+    if (previousVote === vote) {
+      stage = "remover-voto";
+      counts = suggestionStore.removeVote(suggestionId, interaction.user.id);
+    } else {
+      stage = previousVote ? "trocar-voto" : "registrar-voto";
+      counts = suggestionStore.recordVote(
         suggestionId,
-        `${feedback} O voto foi salvo, mas a exibição pode estar temporariamente desatualizada.`,
+        interaction.user.id,
+        vote,
       );
-      return;
     }
 
-    stage = "responder-interação";
-    await editFeedback(interaction, suggestionId, feedback);
+    const feedback = buildVoteFeedback(previousVote, vote);
+    const replyPromise = replyEphemeral(interaction, suggestionId, feedback);
+    const messageUpdatePromise = enqueueSuggestionMessageUpdate(
+      suggestionId,
+      () => updateSuggestionMessage(interaction, suggestion, counts, replyPromise),
+    );
+
+    return { replyPromise, messageUpdatePromise };
   } catch (error) {
     logVoteError(
       suggestionId,
@@ -188,29 +249,35 @@ async function processSuggestionVote(
       stage,
       errorMessage(error),
     );
-    await editFeedback(
-      interaction,
-      suggestionId,
-      "Não foi possível registrar seu voto. Tente novamente.",
-    );
+    return {
+      replyPromise: replyEphemeral(
+        interaction,
+        suggestionId,
+        "Não foi possível registrar seu voto. Tente novamente.",
+      ),
+    };
   }
 }
 
-async function enqueueSuggestionVote(
+async function enqueueSuggestionVote<T>(
   suggestionId: number,
-  task: () => Promise<void>,
-): Promise<void> {
+  task: () => T,
+): Promise<T> {
   const previous = suggestionVoteQueues.get(suggestionId) ?? Promise.resolve();
-  const queued = previous
+  const resultPromise = previous
     .catch(() => undefined)
     .then(task);
+  const completion = resultPromise.then(
+    () => undefined,
+    () => undefined,
+  );
 
-  suggestionVoteQueues.set(suggestionId, queued);
+  suggestionVoteQueues.set(suggestionId, completion);
 
   try {
-    await queued;
+    return await resultPromise;
   } finally {
-    if (suggestionVoteQueues.get(suggestionId) === queued) {
+    if (suggestionVoteQueues.get(suggestionId) === completion) {
       suggestionVoteQueues.delete(suggestionId);
     }
   }
@@ -223,15 +290,12 @@ export function isSuggestionVoteCustomId(customId: string): boolean {
 export async function handleSuggestionVoteButton(
   interaction: ButtonInteraction,
 ): Promise<void> {
-  let parsedVote: ParsedSuggestionVote | undefined;
+  const parsedVote = parseSuggestionVoteCustomId(interaction.customId);
+  const suggestionId = parsedVote?.suggestionId ?? "indisponível";
 
   try {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    parsedVote = parseSuggestionVoteCustomId(interaction.customId);
-
     if (!parsedVote) {
-      await editFeedback(
+      await replyEphemeral(
         interaction,
         "indisponível",
         "Esta interação de votação é inválida.",
@@ -240,7 +304,7 @@ export async function handleSuggestionVoteButton(
     }
 
     if (interaction.user.bot) {
-      await editFeedback(
+      await replyEphemeral(
         interaction,
         parsedVote.suggestionId,
         "Bots não podem votar em sugestões.",
@@ -248,20 +312,15 @@ export async function handleSuggestionVoteButton(
       return;
     }
 
-    const voteToProcess = parsedVote;
-    await enqueueSuggestionVote(voteToProcess.suggestionId, () =>
-      processSuggestionVote(interaction, voteToProcess),
+    const execution = await enqueueSuggestionVote(parsedVote.suggestionId, () =>
+      processSuggestionVoteState(interaction, parsedVote),
     );
-  } catch (error) {
-    const suggestionId = parsedVote?.suggestionId ?? "indisponível";
-    logVoteError(suggestionId, interaction.user.id, "deferir-interação", error);
 
-    if (interaction.deferred || interaction.replied) {
-      await editFeedback(
-        interaction,
-        suggestionId,
-        "Não foi possível processar seu voto. Tente novamente.",
-      );
-    }
+    await Promise.allSettled([
+      execution.replyPromise,
+      ...(execution.messageUpdatePromise ? [execution.messageUpdatePromise] : []),
+    ]);
+  } catch (error) {
+    logVoteError(suggestionId, interaction.user.id, "processar-interação", error);
   }
 }

@@ -120,14 +120,14 @@ export async function handlePropostaModal(interaction: ModalSubmitInteraction) {
     });
 
     const proposalEmbed = new EmbedBuilder()
-      .setTitle("📋 Nova Proposta")
+      .setTitle("Nova Proposta")
       .addFields(
         { name: "Nome do responsável", value: responsibleName, inline: false },
         { name: "Descrição da proposta", value: description, inline: false },
         { name: "Status", value: "Em análise", inline: false },
       )
       .setColor(0x8B0000)
-      .setFooter({ text: "Ashland RP • Sistema de Propostas" })
+      .setFooter({ text: "Ashland Roleplay • Todos os direitos reservados" })
       .setTimestamp();
     const closeButton = new ButtonBuilder()
       .setCustomId("proposta_close")

@@ -15,7 +15,7 @@ export const setupAllowlistCommand = {
   async execute(interaction: ChatInputCommandInteraction) {
 
     const embed = new EmbedBuilder()
-      .setTitle("📋 Sistema de Allowlist")
+      .setTitle("Sistema de Allowlist")
       .setDescription(
         "Bem-vindo ao sistema de Allowlist do servidor.\n\n" +
         "Para iniciar sua solicitação, clique no botão abaixo e siga todas as etapas solicitadas.\n\n" +
@@ -27,7 +27,7 @@ export const setupAllowlistCommand = {
       )
       .setColor(0x8B0000)
       .setFooter({
-        text: "Ashland RP • Sistema de Allowlist",
+        text: "Ashland Roleplay • Todos os direitos reservados",
       })
       .setTimestamp();
 

@@ -36,6 +36,11 @@ export interface SuggestionVoteCounts {
   total: number;
 }
 
+export interface SuggestionResetResult {
+  suggestionsDeleted: number;
+  votesDeleted: number;
+}
+
 export interface CreateSuggestionInput {
   guildId: string;
   channelId: string;
@@ -248,6 +253,24 @@ const upsertVoteStatement = database.prepare<[number, string, SuggestionVoteType
   WHERE suggestion_votes.vote <> excluded.vote
 `);
 
+const deleteVoteStatement = database.prepare<[number, string]>(`
+  DELETE FROM suggestion_votes
+  WHERE suggestion_id = ? AND user_id = ?
+`);
+
+const deleteAllVotesStatement = database.prepare(`
+  DELETE FROM suggestion_votes
+`);
+
+const deleteAllSuggestionsStatement = database.prepare(`
+  DELETE FROM suggestions
+`);
+
+const resetSuggestionSequenceStatement = database.prepare(`
+  DELETE FROM sqlite_sequence
+  WHERE name = 'suggestions'
+`);
+
 const getVoteStatement = database.prepare<[number, string], SuggestionVoteRow>(`
   SELECT suggestion_id, user_id, vote, created_at, updated_at
   FROM suggestion_votes
@@ -307,6 +330,21 @@ const recordVoteTransaction = database.transaction(
   },
 );
 
+const removeVoteTransaction = database.transaction(
+  (suggestionId: number, userId: string): SuggestionVoteCounts => {
+    deleteVoteStatement.run(suggestionId, userId);
+    return readVoteCounts(suggestionId);
+  },
+);
+
+const resetAllTransaction = database.transaction((): SuggestionResetResult => {
+  const votesDeleted = deleteAllVotesStatement.run().changes;
+  const suggestionsDeleted = deleteAllSuggestionsStatement.run().changes;
+  resetSuggestionSequenceStatement.run();
+
+  return { suggestionsDeleted, votesDeleted };
+});
+
 export const suggestionStore = {
   createOrGet(input: CreateSuggestionInput): Suggestion {
     return createOrGetSuggestionTransaction.immediate(input).suggestion;
@@ -364,11 +402,19 @@ export const suggestionStore = {
     return recordVoteTransaction.immediate(suggestionId, userId, vote);
   },
 
+  removeVote(suggestionId: number, userId: string): SuggestionVoteCounts {
+    return removeVoteTransaction.immediate(suggestionId, userId);
+  },
+
   getUserVote(suggestionId: number, userId: string): SuggestionVote | undefined {
     return toSuggestionVote(getVoteStatement.get(suggestionId, userId));
   },
 
   getVoteCounts(suggestionId: number): SuggestionVoteCounts {
     return readVoteCounts(suggestionId);
+  },
+
+  resetAll(): SuggestionResetResult {
+    return resetAllTransaction.immediate();
   },
 };

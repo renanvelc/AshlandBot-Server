@@ -39,7 +39,7 @@ export const sendTicketCommand = {
     }
 
     const embed = new EmbedBuilder()
-      .setTitle("🎫 Central de Atendimento")
+      .setTitle("Central de Atendimento")
       .setDescription(
         "Precisa de ajuda ou deseja entrar em contato com a equipe responsável?\n\n" +
         "Utilize nosso sistema de atendimento para entrar em contato com a Staff de forma organizada e privada.\n\n" +
@@ -53,7 +53,7 @@ export const sendTicketCommand = {
         "Selecione uma opção abaixo para iniciar seu atendimento."
       )
       .setColor(0x8B0000)
-      .setFooter({ text: "Ashland RP • Central de Atendimento" })
+      .setFooter({ text: "Ashland Roleplay • Central de Atendimento" })
       .setTimestamp();
 
     try {

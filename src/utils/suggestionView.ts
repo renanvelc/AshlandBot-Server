@@ -9,7 +9,6 @@ import {
 import type { SuggestionVoteCounts } from "../data/suggestionStore.js";
 
 const TEXT_DISPLAY_CONTENT_LIMIT = 4_000;
-const SUGGESTION_ACCENT_COLOR = 0x8b0000;
 
 interface SuggestionPresentationData {
   suggestionId: number;
@@ -92,13 +91,13 @@ function buildAuthorText(
   unixTimestamp: number,
 ): string {
   const author = `Enviada por <@${authorId}>`;
-  return `${author} • <t:${unixTimestamp}:f>`;
+  return `-# ${author} • <t:${unixTimestamp}:f>`;
 }
 
-function buildVoteRows(
+function buildVoteRow(
   suggestionId: number,
   counts: SuggestionVoteCounts,
-): [ActionRowBuilder<ButtonBuilder>, ActionRowBuilder<ButtonBuilder>] {
+): ActionRowBuilder<ButtonBuilder> {
   const agreePercentage = calculatePercentage(counts.agree, counts.total);
   const disagreePercentage = calculatePercentage(counts.disagree, counts.total);
 
@@ -118,10 +117,11 @@ function buildVoteRows(
     .setStyle(ButtonStyle.Secondary)
     .setDisabled(true);
 
-  return [
-    new ActionRowBuilder<ButtonBuilder>().addComponents(agreeButton, disagreeButton),
-    new ActionRowBuilder<ButtonBuilder>().addComponents(totalButton),
-  ];
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    agreeButton,
+    disagreeButton,
+    totalButton,
+  );
 }
 
 export function buildSuggestionView(data: SuggestionViewData): ContainerBuilder[] {
@@ -129,17 +129,16 @@ export function buildSuggestionView(data: SuggestionViewData): ContainerBuilder[
   validateVoteCounts(data);
 
   const unixTimestamp = toUnixTimestamp(data.createdAt);
-  const [voteRow, totalRow] = buildVoteRows(data.suggestionId, data);
+  const voteRow = buildVoteRow(data.suggestionId, data);
 
   const container = new ContainerBuilder()
-    .setAccentColor(SUGGESTION_ACCENT_COLOR)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(`## Sugestão #${data.suggestionId}`),
     )
     .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(data.content))
     .addSeparatorComponents(new SeparatorBuilder().setDivider(true))
-    .addActionRowComponents(voteRow, totalRow)
+    .addActionRowComponents(voteRow)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
         buildAuthorText(data.authorId, data.authorDisplayName, unixTimestamp),
