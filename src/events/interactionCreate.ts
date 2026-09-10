@@ -29,6 +29,10 @@ import { setupRulesCommand } from "../commands/setupRules.js";
 import { sendTicketCommand } from "../commands/sendTicket.js";
 import { propostaCommand } from "../commands/proposta.js";
 import { handlePropostaButton, handlePropostaModal } from "../handlers/propostaHandler.js";
+import {
+  handleSuggestionVoteButton,
+  isSuggestionVoteCustomId,
+} from "../handlers/suggestionVoteHandler.js";
 
 const commands = new Collection<string, any>();
 
@@ -773,6 +777,11 @@ if (interaction.customId === "ticket_modal_doacoes") {
   // ========================================
 
   if (interaction.isButton()) {
+
+    if (isSuggestionVoteCustomId(interaction.customId)) {
+      await handleSuggestionVoteButton(interaction);
+      return;
+    }
 
     if (interaction.customId === "proposta_open" || interaction.customId === "proposta_close") {
       await handlePropostaButton(interaction);

@@ -49,12 +49,21 @@ Para uma instalação nova, copie `.env.example` para `.env` e preencha todas as
 - `RANKING_RESET_ROLE_IDS`: cargos autorizados a usar `/ranking-reset`, separados por vírgula.
 - `TICKET_PANEL_CHANNEL_ID`: canal onde `/send-ticket` publica a Central de Atendimento.
 - `PROPOSTA_CHANNEL_ID` e `PROPOSTA_CATEGORY_ID`: canal da Central de Propostas e categoria dos canais de proposta.
+- `SUGGESTION_CHANNEL_ID`: canal público em que mensagens textuais são transformadas em sugestões organizadas.
 - `ALLOWLIST_TICKET_CATEGORY_ID`, `SUPPORT_TICKET_CATEGORY_ID`, `DENUNCIA_TICKET_CATEGORY_ID`, `BUGS_TICKET_CATEGORY_ID`, `EVENTOS_TICKET_CATEGORY_ID`, `CREATORS_TICKET_CATEGORY_ID`, `LORE_TICKET_CATEGORY_ID`, `FINANCEIRO_TICKET_CATEGORY_ID`, `DOACOES_TICKET_CATEGORY_ID`: categorias dos tickets.
 - `LOG_CHANNEL_ID`: canal que recebe transcripts.
 - `ALLOWLIST_REVIEW_CHANNEL_ID`, `ALLOWLIST_ENTREVISTA_ROLE_ID`, `ALLOWLIST_APPROVED_CHANNEL_ID`, `ALLOWLIST_INTERVIEW_VOICE_CHANNEL_ID`: configuração do fluxo de Allowlist.
 - `GITBOOK_RULES_URL` e `RULES_CHANNEL_ID`: URL e canal usados por `/setuprules`.
 
 Se a aplicação Discord for transferida para outra conta, atualize `DISCORD_TOKEN` e `CLIENT_ID`; atualize `GUILD_ID`, canais, categorias e cargos apenas se o bot passar a atender outro servidor.
+
+### Sistema de Sugestões
+
+O bot observa exclusivamente o canal configurado em `SUGGESTION_CHANNEL_ID`. Mensagens textuais são republicadas como sugestões com ID persistente e recebem uma public thread de discussão. A mensagem original só é removida depois que a publicação, a thread e todos os identificadores forem persistidos com sucesso.
+
+Ative **Message Content Intent** no Discord Developer Portal. No canal de sugestões, conceda ao bot `View Channel`, `Send Messages`, `Read Message History`, `Manage Messages`, `Create Public Threads` e `Send Messages in Threads`; não é necessário conceder `Administrator`.
+
+Nesta etapa, somente o texto é republicado. Anexos, stickers e metadados de reply não são preservados; quando houver texto e anexo, apenas o texto será usado. Sugestões acima de 4.000 caracteres permanecem no canal e recebem um aviso temporário sem ping. Os botões já fazem parte da apresentação, mas a votação funcional será implementada na fase seguinte.
 
 ## 3. Build
 
@@ -130,5 +139,4 @@ pm2 save
 ```
 
 Use `pm2 logs AshlandBot --lines 100` para ver as últimas mensagens. Depois de corrigir qualquer valor do `.env`, execute `pm2 restart AshlandBot`.
-
 

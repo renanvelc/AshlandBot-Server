@@ -19,6 +19,7 @@ import { startRotatingPresence } from "./utils/botPresence.js";
 import { setupRulesCommand } from "./commands/setupRules.js";
 import { sendTicketCommand } from "./commands/sendTicket.js";
 import { propostaCommand } from "./commands/proposta.js";
+import { handleMessageCreate } from "./events/messageCreate.js";
 
 // ==========================================
 // CONFIGURAÇÕES
@@ -27,6 +28,7 @@ import { propostaCommand } from "./commands/proposta.js";
 const token = process.env.DISCORD_TOKEN;
 const clientId = process.env.CLIENT_ID;
 const guildId = process.env.GUILD_ID;
+const suggestionChannelId = process.env.SUGGESTION_CHANNEL_ID;
 
 // ==========================================
 // VALIDAÇÃO DO .ENV
@@ -47,6 +49,12 @@ if (!clientId) {
 if (!guildId) {
   throw new Error(
     "❌ GUILD_ID não foi encontrado no arquivo .env"
+  );
+}
+
+if (!suggestionChannelId) {
+  throw new Error(
+    "❌ SUGGESTION_CHANNEL_ID não foi encontrado no arquivo .env"
   );
 }
 
@@ -137,6 +145,11 @@ async function registerCommands() {
 client.on(
   Events.InteractionCreate,
   handleInteraction
+);
+
+client.on(
+  Events.MessageCreate,
+  handleMessageCreate
 );
 
 // ==========================================
