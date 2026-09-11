@@ -1,13 +1,15 @@
 import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
   ChannelType,
   EmbedBuilder,
   GuildMember,
   PermissionFlagsBits,
 } from "discord.js";
+import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
 import { splitLongEmbedFields } from "../utils/discordEmbed.js";
+import {
+  buildServiceActionRow,
+  buildServiceStateFields,
+} from "./serviceAssignmentHandler.js";
 
 interface TicketData {
   name?: string;
@@ -100,11 +102,16 @@ const categoryId = categoryIds[type];
      * Verifica se o usuário já possui um ticket desse tipo.
      */
 
-    const existingTicket = interaction.guild.channels.cache.find(
+    const existingTicketByName = interaction.guild.channels.cache.find(
       (channel: any) =>
         channel.type === ChannelType.GuildText &&
         (channel.name === ticketName || channel.name === legacyTicketName)
     );
+    const existingRegisteredTicket = serviceAssignmentStore
+      .findByOriginalChannelName(interaction.guild.id, "ticket", ticketName)
+      .map((assignment) => interaction.guild.channels.cache.get(assignment.channelId))
+      .find((channel) => channel?.type === ChannelType.GuildText);
+    const existingTicket = existingTicketByName ?? existingRegisteredTicket;
 
     if (existingTicket) {
       await interaction.editReply({
@@ -163,19 +170,6 @@ const categoryId = categoryIds[type];
       parent: categoryId,
       permissionOverwrites,
     });
-
-    /*
-     * Botão para fechar o ticket.
-     */
-
-    const closeButton = new ButtonBuilder()
-      .setCustomId("ticket_close")
-      .setLabel("Fechar Ticket")
-      .setEmoji("🔒")
-      .setStyle(ButtonStyle.Danger);
-
-   const closeRow = new ActionRowBuilder<ButtonBuilder>()
-  .addComponents(closeButton);
 
     /*
      * Define o conteúdo da mensagem
@@ -490,9 +484,20 @@ if (type === "suporte") {
  * Enviar mensagem inicial do ticket.
  */
 
-await ticketChannel.send({
+ticketEmbed.addFields(...buildServiceStateFields(null, null));
+
+const initialMessage = await ticketChannel.send({
   embeds: [splitLongEmbedFields(ticketEmbed)],
-  components: [closeRow],
+  components: [buildServiceActionRow("ticket", false)],
+});
+
+serviceAssignmentStore.registerService({
+  channelId: ticketChannel.id,
+  guildId: interaction.guild.id,
+  serviceKind: "ticket",
+  ticketType,
+  originalChannelName: ticketName,
+  mainMessageId: initialMessage.id,
 });
 
     /*

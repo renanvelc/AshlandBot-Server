@@ -38,6 +38,12 @@ import {
   isSuggestionResetCustomId,
   sugestoesCommand,
 } from "../commands/sugestoes.js";
+import {
+  handleServiceAssignmentButton,
+  handleServiceAreaSelect,
+  isServiceAssignmentButtonCustomId,
+  isServiceAreaSelectCustomId,
+} from "../handlers/serviceAssignmentHandler.js";
 
 const commands = new Collection<string, any>();
 
@@ -467,6 +473,14 @@ export async function handleInteraction(interaction: Interaction) {
 
 async function handleInteractionSafely(interaction: Interaction) {
 
+  if (
+    interaction.isStringSelectMenu() &&
+    isServiceAreaSelectCustomId(interaction.customId)
+  ) {
+    await handleServiceAreaSelect(interaction);
+    return;
+  }
+
   // ========================================
   // SELECT MENU
   // ========================================
@@ -783,6 +797,11 @@ if (interaction.customId === "ticket_modal_doacoes") {
   // ========================================
 
   if (interaction.isButton()) {
+
+    if (isServiceAssignmentButtonCustomId(interaction.customId)) {
+      await handleServiceAssignmentButton(interaction);
+      return;
+    }
 
     if (isSuggestionResetCustomId(interaction.customId)) {
       await handleSuggestionResetButton(interaction);

@@ -1,8 +1,6 @@
 import {
   ActionRowBuilder,
-  ButtonBuilder,
   ButtonInteraction,
-  ButtonStyle,
   ChannelType,
   EmbedBuilder,
   GuildMember,
@@ -13,9 +11,13 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from "discord.js";
+import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
 import { requestCloseTicket } from "./closeTicket.js";
 import { splitLongEmbedFields } from "../utils/discordEmbed.js";
-import { canManageTickets } from "../utils/staff.js";
+import {
+  buildServiceActionRow,
+  buildServiceStateFields,
+} from "./serviceAssignmentHandler.js";
 
 function getStaffRoleIds(): string[] {
   return process.env.ADMIN_ROLE_IDS?.split(",").map((id) => id.trim()).filter(Boolean) ?? [];
@@ -59,11 +61,6 @@ export async function handlePropostaButton(interaction: ButtonInteraction) {
   }
 
   if (interaction.customId === "proposta_close") {
-    if (!canManageTickets(interaction.member as GuildMember)) {
-      await interaction.reply({ content: "❌ Você não possui permissão para fechar esta proposta.", ephemeral: true });
-      return;
-    }
-
     await requestCloseTicket(interaction);
   }
 }
@@ -97,7 +94,14 @@ export async function handlePropostaModal(interaction: ModalSubmitInteraction) {
 
   const member = interaction.member as GuildMember;
   const channelName = `proposta-${sanitizeChannelName(responsibleName)}-${member.id}`;
-  const existingChannel = interaction.guild.channels.cache.find((channel) => channel.type === ChannelType.GuildText && channel.name === channelName);
+  const existingChannelByName = interaction.guild.channels.cache.find(
+    (channel) => channel.type === ChannelType.GuildText && channel.name === channelName,
+  );
+  const existingRegisteredChannel = serviceAssignmentStore
+    .findByOriginalChannelName(interaction.guild.id, "proposal", channelName)
+    .map((assignment) => interaction.guild?.channels.cache.get(assignment.channelId))
+    .find((channel) => channel?.type === ChannelType.GuildText);
+  const existingChannel = existingChannelByName ?? existingRegisteredChannel;
 
   if (existingChannel) {
     await interaction.editReply({ content: `❌ Você já possui uma proposta aberta: ${existingChannel}` });
@@ -128,17 +132,21 @@ export async function handlePropostaModal(interaction: ModalSubmitInteraction) {
       )
       .setColor(0x8B0000)
       .setFooter({ text: "Ashland Roleplay • Todos os direitos reservados" })
-      .setTimestamp();
-    const closeButton = new ButtonBuilder()
-      .setCustomId("proposta_close")
-      .setLabel("Fechar Proposta")
-      .setEmoji("🔒")
-      .setStyle(ButtonStyle.Danger);
-
-    await channel.send({
+      .setTimestamp()
+      .addFields(...buildServiceStateFields(null, null));
+    const initialMessage = await channel.send({
       content: `${member}`,
       embeds: [splitLongEmbedFields(proposalEmbed)],
-      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(closeButton)],
+      components: [buildServiceActionRow("proposal", false)],
+    });
+
+    serviceAssignmentStore.registerService({
+      channelId: channel.id,
+      guildId: interaction.guild.id,
+      serviceKind: "proposal",
+      ticketType: null,
+      originalChannelName: channelName,
+      mainMessageId: initialMessage.id,
     });
 
     await interaction.editReply({ content: `✅ Sua proposta foi criada: ${channel}` });
