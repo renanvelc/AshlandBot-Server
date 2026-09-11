@@ -26,6 +26,8 @@ export interface RegisterServiceInput {
   ticketType?: string | null;
   originalChannelName: string;
   mainMessageId: string;
+  assignedRoleId?: string | null;
+  assignedRoleOverwriteCreated?: boolean;
 }
 
 export interface AssignmentMutationResult {
@@ -151,9 +153,27 @@ const getByChannelStatement = database.prepare(`
 
 const insertServiceStatement = database.prepare(`
   INSERT OR IGNORE INTO service_assignments
-    (channel_id, guild_id, service_kind, ticket_type, original_channel_name, main_message_id)
+    (
+      channel_id,
+      guild_id,
+      service_kind,
+      ticket_type,
+      original_channel_name,
+      main_message_id,
+      assigned_role_id,
+      assigned_role_overwrite_created
+    )
   VALUES
-    (@channelId, @guildId, @serviceKind, @ticketType, @originalChannelName, @mainMessageId)
+    (
+      @channelId,
+      @guildId,
+      @serviceKind,
+      @ticketType,
+      @originalChannelName,
+      @mainMessageId,
+      @assignedRoleId,
+      @assignedRoleOverwriteCreated
+    )
 `);
 
 const findByOriginalNameStatement = database.prepare(`
@@ -218,6 +238,8 @@ const registerServiceTransaction = database.transaction(
     insertServiceStatement.run({
       ...input,
       ticketType: input.ticketType ?? null,
+      assignedRoleId: input.assignedRoleId ?? null,
+      assignedRoleOverwriteCreated: input.assignedRoleOverwriteCreated ? 1 : 0,
     });
 
     const assignment = getByChannelId(input.channelId);

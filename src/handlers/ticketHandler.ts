@@ -25,6 +25,17 @@ interface TicketData {
   date?: string;
 }
 
+const INITIAL_TICKET_ROLE_IDS: Record<string, string | null> = {
+  suporte: null,
+  denuncia: "1542750669520244836",
+  bugs: null,
+  eventos: "1544080659386077224",
+  creators: "1547745200942751864",
+  lore: "1542739636898758706",
+  financeiro: "1547745797586554910",
+  doacoes: null,
+};
+
 export async function createTicket(
   interaction: any,
   type: string,
@@ -61,14 +72,18 @@ const categoryId = categoryIds[type];
       return;
     }
 
-    const adminRoleIds = process.env.ADMIN_ROLE_IDS
-      ?.split(",")
-      .map((id) => id.trim())
-      .filter(Boolean);
+    const globalTicketRoleIds = [
+      ...new Set(
+        process.env.GLOBAL_TICKET_ROLE_IDS
+          ?.split(",")
+          .map((id) => id.trim())
+          .filter(Boolean) ?? [],
+      ),
+    ];
 
-    if (!adminRoleIds || adminRoleIds.length === 0) {
+    if (globalTicketRoleIds.length === 0) {
       await interaction.editReply({
-        content: "❌ Nenhum cargo administrativo foi configurado.",
+        content: "❌ Nenhum cargo com acesso global aos tickets foi configurado.",
       });
 
       return;
@@ -90,6 +105,10 @@ const categoryId = categoryIds[type];
 };
 
     const ticketType = typeNames[type] ?? "ticket";
+    const initialAssignedRoleId = INITIAL_TICKET_ROLE_IDS[ticketType] ?? null;
+    const initialRoleOverwriteCreated =
+      initialAssignedRoleId !== null &&
+      !globalTicketRoleIds.includes(initialAssignedRoleId);
 
     const username = member.user.username
       .toLowerCase()
@@ -150,7 +169,7 @@ const categoryId = categoryIds[type];
         ],
       },
 
-      ...adminRoleIds.map((roleId) => ({
+      ...globalTicketRoleIds.map((roleId) => ({
         id: roleId,
         allow: [
           PermissionFlagsBits.ViewChannel,
@@ -158,6 +177,17 @@ const categoryId = categoryIds[type];
           PermissionFlagsBits.ReadMessageHistory,
         ],
       })),
+
+      ...(initialRoleOverwriteCreated
+        ? [{
+            id: initialAssignedRoleId,
+            allow: [
+              PermissionFlagsBits.ViewChannel,
+              PermissionFlagsBits.SendMessages,
+              PermissionFlagsBits.ReadMessageHistory,
+            ],
+          }]
+        : []),
     ];
 
     /*
@@ -484,7 +514,7 @@ if (type === "suporte") {
  * Enviar mensagem inicial do ticket.
  */
 
-ticketEmbed.addFields(...buildServiceStateFields(null, null));
+ticketEmbed.addFields(...buildServiceStateFields(null, initialAssignedRoleId));
 
 const initialMessage = await ticketChannel.send({
   embeds: [splitLongEmbedFields(ticketEmbed)],
@@ -498,6 +528,8 @@ serviceAssignmentStore.registerService({
   ticketType,
   originalChannelName: ticketName,
   mainMessageId: initialMessage.id,
+  assignedRoleId: initialAssignedRoleId,
+  assignedRoleOverwriteCreated: initialRoleOverwriteCreated,
 });
 
     /*
