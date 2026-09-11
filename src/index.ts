@@ -30,6 +30,7 @@ const token = process.env.DISCORD_TOKEN;
 const clientId = process.env.CLIENT_ID;
 const guildId = process.env.GUILD_ID;
 const suggestionChannelId = process.env.SUGGESTION_CHANNEL_ID;
+const enablePresence = process.env.ENABLE_PRESENCE?.toLowerCase() === "true";
 
 // ==========================================
 // VALIDAÇÃO DO .ENV
@@ -166,7 +167,9 @@ client.once(
       `✅ ${bot.user.tag} está online!`
     );
 
-    startRotatingPresence(client);
+    if (enablePresence) {
+      startRotatingPresence(client);
+    }
 
     try {
 
