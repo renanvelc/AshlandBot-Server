@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsc",
+    "test": "npm run build && node --test tests/botPresence.test.mjs tests/denunciaEvidence.test.mjs tests/denunciaEvidenceSourceServer.test.mjs tests/denunciaEvidenceSync.test.mjs tests/denunciasBridgeService.test.mjs tests/denunciasStatusBridgeServer.test.mjs",
     "start": "node dist/index.js"
   },
   "keywords": [],

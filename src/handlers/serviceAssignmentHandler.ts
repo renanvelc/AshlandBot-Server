@@ -19,6 +19,7 @@ import {
   serviceAssignmentStore,
 } from "../data/serviceAssignmentStore.js";
 import { canManageTickets } from "../utils/staff.js";
+import { buildDenunciaStatusField } from "../utils/denunciaStatusPresentation.js";
 
 const buttonIds: Record<ServiceKind, { claim: string; route: string; close: string }> = {
   ticket: {
@@ -223,7 +224,7 @@ export function buildServiceStateFields(
   ];
 }
 
-function buildServiceStateEmbeds(
+export function buildServiceStateEmbeds(
   message: Message,
   assignment: ServiceAssignment,
 ): EmbedBuilder[] {
@@ -237,9 +238,19 @@ function buildServiceStateEmbeds(
       return builder;
     }
 
-    const existingFields = (builder.data.fields ?? []).filter(
-      (field) => field.name !== "Responsável" && field.name !== "Área",
-    );
+    const statusField =
+      assignment.ticketType === "denuncia" && assignment.denunciaReportStatus
+        ? buildDenunciaStatusField(assignment.denunciaReportStatus)
+        : undefined;
+    const existingFields = (builder.data.fields ?? [])
+      .filter((field) => field.name !== "Responsável" && field.name !== "Área")
+      .map((field) =>
+        field.name === "Status" && statusField ? statusField : field,
+      );
+
+    if (statusField && !existingFields.some((field) => field.name === "Status")) {
+      existingFields.push(statusField);
+    }
     builder.setFields(
       ...existingFields,
       ...buildServiceStateFields(

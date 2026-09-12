@@ -44,6 +44,15 @@ import {
   isServiceAssignmentButtonCustomId,
   isServiceAreaSelectCustomId,
 } from "../handlers/serviceAssignmentHandler.js";
+import {
+  handleDenunciaConfirmationButton,
+  isDenunciaConfirmationCustomId,
+  requestDenunciaConfirmation,
+} from "../handlers/denunciaConfirmationHandler.js";
+import {
+  handleDenunciaEvidenceFinalizeButton,
+  isDenunciaEvidenceFinalizeCustomId,
+} from "../handlers/denunciaEvidenceHandler.js";
 
 const commands = new Collection<string, any>();
 
@@ -102,33 +111,44 @@ function createDenunciaModal() {
     .setCustomId("ticket_modal_denuncia")
     .setTitle("Nova Denúncia");
 
-  const reasonInput = new TextInputBuilder()
-    .setCustomId("denuncia_reason")
-    .setLabel("Motivo da denúncia")
-    .setPlaceholder("Qual o motivo da denúncia?")
+  const involvedInput = new TextInputBuilder()
+    .setCustomId("denuncia_involved")
+    .setLabel("ID/nome dos envolvidos")
+    .setPlaceholder("Informe os IDs ou nomes dos envolvidos")
     .setStyle(TextInputStyle.Short)
     .setRequired(true)
     .setMaxLength(200);
 
+  const occurredAtInput = new TextInputBuilder()
+    .setCustomId("denuncia_occurred_at")
+    .setLabel("Data e horário aproximados")
+    .setPlaceholder("Ex.: 10/09/2026 por volta das 22h")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
   const descriptionInput = new TextInputBuilder()
     .setCustomId("denuncia_description")
-    .setLabel("Descrição")
-    .setPlaceholder("Explique detalhadamente o ocorrido...")
+    .setLabel("Descrição clara do ocorrido")
+    .setPlaceholder("Explique claramente o que aconteceu")
     .setStyle(TextInputStyle.Paragraph)
     .setRequired(true)
-    .setMaxLength(1500);
+    .setMaxLength(2000);
 
   const evidenceInput = new TextInputBuilder()
     .setCustomId("denuncia_evidence")
-    .setLabel("Provas")
-    .setPlaceholder("Envie links ou descreva as provas disponíveis")
+    .setLabel("Links ou observações sobre as provas")
+    .setPlaceholder("Informe links externos aqui. Prints e imagens poderão ser enviados no ticket.")
     .setStyle(TextInputStyle.Paragraph)
-    .setRequired(false)
-    .setMaxLength(1000);
+    .setRequired(true)
+    .setMaxLength(2000);
 
   modal.addComponents(
     new ActionRowBuilder<TextInputBuilder>()
-      .addComponents(reasonInput),
+      .addComponents(involvedInput),
+
+    new ActionRowBuilder<TextInputBuilder>()
+      .addComponents(occurredAtInput),
 
     new ActionRowBuilder<TextInputBuilder>()
       .addComponents(descriptionInput),
@@ -597,9 +617,11 @@ if (
 
     if (interaction.customId === "ticket_modal_denuncia") {
 
+      const involved =
+        interaction.fields.getTextInputValue("denuncia_involved");
 
-      const reason =
-        interaction.fields.getTextInputValue("denuncia_reason");
+      const occurredAt =
+        interaction.fields.getTextInputValue("denuncia_occurred_at");
 
       const description =
         interaction.fields.getTextInputValue("denuncia_description");
@@ -607,11 +629,11 @@ if (
       const evidence =
         interaction.fields.getTextInputValue("denuncia_evidence");
 
-      await createTicket(
+      await requestDenunciaConfirmation(
         interaction,
-        "denuncia",
         {
-          reason,
+          involved,
+          occurredAt,
           description,
           evidence,
         }
@@ -797,6 +819,16 @@ if (interaction.customId === "ticket_modal_doacoes") {
   // ========================================
 
   if (interaction.isButton()) {
+
+    if (isDenunciaEvidenceFinalizeCustomId(interaction.customId)) {
+      await handleDenunciaEvidenceFinalizeButton(interaction);
+      return;
+    }
+
+    if (isDenunciaConfirmationCustomId(interaction.customId)) {
+      await handleDenunciaConfirmationButton(interaction);
+      return;
+    }
 
     if (isServiceAssignmentButtonCustomId(interaction.customId)) {
       await handleServiceAssignmentButton(interaction);

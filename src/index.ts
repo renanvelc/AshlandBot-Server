@@ -1,4 +1,5 @@
 import "dotenv/config";
+import type { Server } from "node:http";
 
 import {
   Client,
@@ -15,12 +16,22 @@ import { handleInteraction } from "./events/interactionCreate.js";
 import { resumeAllowlistQuestionnaires } from "./handlers/allowlistResume.js";
 import { rankingCommand } from "./commands/ranking.js";
 import { rankingResetCommand } from "./commands/rankingReset.js";
-import { startRotatingPresence } from "./utils/botPresence.js";
+import {
+  startRotatingPresence,
+  stopRotatingPresence,
+} from "./utils/botPresence.js";
 import { setupRulesCommand } from "./commands/setupRules.js";
 import { sendTicketCommand } from "./commands/sendTicket.js";
 import { propostaCommand } from "./commands/proposta.js";
 import { handleMessageCreate } from "./events/messageCreate.js";
 import { sugestoesCommand } from "./commands/sugestoes.js";
+import { startDenunciasStatusServer } from "./services/denunciasStatusBridgeServer.js";
+import { denunciaEvidenceSyncWorker } from "./services/denunciaEvidenceSyncWorker.js";
+import {
+  evidenceMaxFileBytesFromEnv,
+  startDenunciaEvidenceSourceServer,
+  stopDenunciaEvidenceSourceServer,
+} from "./services/denunciaEvidenceSourceServer.js";
 
 // ==========================================
 // CONFIGURAÇÕES
@@ -192,4 +203,62 @@ client.once(
 // LOGIN
 // ==========================================
 
-client.login(token);
+denunciaEvidenceSyncWorker.start();
+
+let shuttingDown = false;
+let statusServer: Server | undefined;
+let evidenceSourceServer: Server | undefined;
+
+void startDenunciasStatusServer(client, {
+  host: process.env.DENUNCIAS_STATUS_BRIDGE_HOST,
+  port: process.env.DENUNCIAS_STATUS_BRIDGE_PORT,
+  guildId: validGuildId,
+  secret: process.env.DENUNCIAS_BRIDGE_SECRET,
+}).then((server) => {
+  if (shuttingDown && server) {
+    server.closeAllConnections();
+    server.close();
+    return;
+  }
+  statusServer = server;
+}).catch(() => {
+  console.error("[DENUNCIAS-STATUS] falha inesperada ao iniciar listener");
+});
+
+void startDenunciaEvidenceSourceServer({
+  host: process.env.DENUNCIAS_EVIDENCE_SOURCE_HOST,
+  port: process.env.DENUNCIAS_EVIDENCE_SOURCE_PORT,
+  secret: process.env.DENUNCIAS_BRIDGE_SECRET ?? "",
+  maxFileBytes: evidenceMaxFileBytesFromEnv(process.env.DENUNCIAS_EVIDENCE_MAX_FILE_MB),
+}).then((server) => {
+  if (shuttingDown && server) {
+    void stopDenunciaEvidenceSourceServer(server);
+    return;
+  }
+  evidenceSourceServer = server;
+}).catch(() => {
+  console.error("[DENUNCIAS-EVIDENCE-SOURCE] falha inesperada ao iniciar listener");
+});
+
+function shutdown(): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  stopRotatingPresence();
+  denunciaEvidenceSyncWorker.stop();
+  if (statusServer) {
+    statusServer.closeIdleConnections();
+    statusServer.closeAllConnections();
+    statusServer.close();
+  }
+  void stopDenunciaEvidenceSourceServer(evidenceSourceServer);
+  client.destroy();
+}
+
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+
+void client.login(token).catch(() => {
+  console.error("[DISCORD] falha ao iniciar cliente");
+  process.exitCode = 1;
+  shutdown();
+});

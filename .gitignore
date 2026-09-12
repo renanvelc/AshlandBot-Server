@@ -9,3 +9,7 @@ data/*.sqlite-wal
 logs/
 .pm2/
 npm-debug.log*
+*.log
+*.bak
+*.tmp
+*.temp

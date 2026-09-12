@@ -9,7 +9,11 @@ const PRESENCE_MESSAGES = [
   "🔥 O melhor RP te espera!",
 ];
 
-export function startRotatingPresence(client: Client): void {
+let presenceTimer: NodeJS.Timeout | undefined;
+
+export function startRotatingPresence(client: Client): boolean {
+  if (presenceTimer) return false;
+
   let currentIndex = 0;
 
   const updatePresence = () => {
@@ -33,5 +37,14 @@ export function startRotatingPresence(client: Client): void {
   };
 
   updatePresence();
-  setInterval(updatePresence, PRESENCE_ROTATION_INTERVAL_MS);
+  presenceTimer = setInterval(updatePresence, PRESENCE_ROTATION_INTERVAL_MS);
+  presenceTimer.unref();
+  return true;
+}
+
+export function stopRotatingPresence(): boolean {
+  if (!presenceTimer) return false;
+  clearInterval(presenceTimer);
+  presenceTimer = undefined;
+  return true;
 }

@@ -1,4 +1,5 @@
 import type { Message } from "discord.js";
+import { handleDenunciaEvidenceMessage } from "../handlers/denunciaEvidenceHandler.js";
 import { handleSuggestionMessage } from "../handlers/suggestionHandler.js";
 
 export async function handleMessageCreate(message: Message): Promise<void> {
@@ -12,6 +13,10 @@ export async function handleMessageCreate(message: Message): Promise<void> {
     }
 
     if (message.guildId !== process.env.GUILD_ID) {
+      return;
+    }
+
+    if (await handleDenunciaEvidenceMessage(message)) {
       return;
     }
 

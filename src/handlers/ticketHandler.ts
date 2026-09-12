@@ -1,15 +1,20 @@
 import {
+  APIEmbedField,
   ChannelType,
   EmbedBuilder,
   GuildMember,
   PermissionFlagsBits,
 } from "discord.js";
 import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
+import { denunciaEvidenceStore } from "../data/denunciaEvidenceStore.js";
+import { bridgeCreatedTicket } from "../services/denunciasBridgeService.js";
 import { splitLongEmbedFields } from "../utils/discordEmbed.js";
+import { buildDenunciaStatusField } from "../utils/denunciaStatusPresentation.js";
 import {
   buildServiceActionRow,
   buildServiceStateFields,
 } from "./serviceAssignmentHandler.js";
+import { buildDenunciaEvidenceCollectionMessage } from "./denunciaEvidenceHandler.js";
 
 interface TicketData {
   name?: string;
@@ -36,17 +41,29 @@ const INITIAL_TICKET_ROLE_IDS: Record<string, string | null> = {
   doacoes: null,
 };
 
+export function buildInitialDenunciaStatusFields(type: string): APIEmbedField[] {
+  return type === "denuncia"
+    ? [buildDenunciaStatusField("OPEN")]
+    : [];
+}
+
 export async function createTicket(
   interaction: any,
   type: string,
-  data: TicketData
+  data: TicketData,
+  options: {
+    skipInitialDefer?: boolean;
+    denunciaReportId?: string;
+  } = {},
 ) {
   
   if (!interaction.guild) {
     return;
   }
 
-  await interaction.deferReply({ ephemeral: true });
+  if (!options.skipInitialDefer) {
+    await interaction.deferReply({ ephemeral: true });
+  }
 
   try {
     const member = interaction.member as GuildMember;
@@ -257,17 +274,22 @@ if (type === "suporte") {
         inline: true,
       },
       {
-        name: "Motivo",
+        name: "ID/nome dos envolvidos",
         value: data.reason ?? "Não informado",
         inline: false,
       },
       {
-        name: "Descrição",
+        name: "Data e horário aproximados",
+        value: data.date ?? "Não informado",
+        inline: false,
+      },
+      {
+        name: "Descrição clara do ocorrido",
         value: data.description ?? "Não informado",
         inline: false,
       },
       {
-        name: "Provas",
+        name: "Prints, vídeos ou demais provas disponíveis",
         value: data.evidence ?? "Nenhuma prova informada.",
         inline: false,
       }
@@ -514,7 +536,10 @@ if (type === "suporte") {
  * Enviar mensagem inicial do ticket.
  */
 
-ticketEmbed.addFields(...buildServiceStateFields(null, initialAssignedRoleId));
+ticketEmbed.addFields(
+  ...buildInitialDenunciaStatusFields(type),
+  ...buildServiceStateFields(null, initialAssignedRoleId),
+);
 
 const initialMessage = await ticketChannel.send({
   embeds: [splitLongEmbedFields(ticketEmbed)],
@@ -526,11 +551,31 @@ serviceAssignmentStore.registerService({
   guildId: interaction.guild.id,
   serviceKind: "ticket",
   ticketType,
+  denunciaReportId: type === "denuncia" ? options.denunciaReportId ?? null : null,
+  denunciaReportStatus: type === "denuncia" ? "OPEN" : null,
   originalChannelName: ticketName,
   mainMessageId: initialMessage.id,
   assignedRoleId: initialAssignedRoleId,
   assignedRoleOverwriteCreated: initialRoleOverwriteCreated,
 });
+
+if (type === "denuncia" && options.denunciaReportId) {
+  denunciaEvidenceStore.registerReport({
+    reportId: options.denunciaReportId,
+    ticketChannelId: ticketChannel.id,
+    guildId: interaction.guild.id,
+    authorId: member.id,
+  });
+
+  const evidenceCollectionMessage = await ticketChannel.send(
+    buildDenunciaEvidenceCollectionMessage(options.denunciaReportId),
+  );
+  denunciaEvidenceStore.setCollectionMessageId(
+    options.denunciaReportId,
+    ticketChannel.id,
+    evidenceCollectionMessage.id,
+  );
+}
 
     /*
      * Confirmação para o usuário.
@@ -539,6 +584,26 @@ serviceAssignmentStore.registerService({
     await interaction.editReply({
       content: `✅ Seu ticket foi criado: ${ticketChannel}`,
     });
+
+    if (type === "denuncia" && options.denunciaReportId) {
+      void bridgeCreatedTicket({
+        ticketType,
+        reportId: options.denunciaReportId,
+        guildId: interaction.guild.id,
+        ticketChannelId: ticketChannel.id,
+        authorId: member.id,
+        authorDisplayName: member.displayName,
+        involved: data.reason ?? "",
+        approximateDate: data.date ?? "",
+        description: data.description ?? "",
+        evidence: data.evidence ?? "",
+      }).catch(() => {
+        console.error("[DENUNCIAS-BRIDGE] falha inesperada", {
+          reportId: options.denunciaReportId,
+          ticketChannelId: ticketChannel.id,
+        });
+      });
+    }
 
   } catch (error) {
     console.error("❌ Erro ao criar ticket:", error);

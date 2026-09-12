@@ -3,12 +3,15 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export type ServiceKind = "ticket" | "proposal";
+export type DenunciaReportStatus = "OPEN" | "IN_ANALYSIS" | "COMPLETED";
 
 export interface ServiceAssignment {
   channelId: string;
   guildId: string;
   serviceKind: ServiceKind;
   ticketType: string | null;
+  denunciaReportId: string | null;
+  denunciaReportStatus: DenunciaReportStatus | null;
   originalChannelName: string;
   mainMessageId: string;
   assignedStaffId: string | null;
@@ -24,6 +27,8 @@ export interface RegisterServiceInput {
   guildId: string;
   serviceKind: ServiceKind;
   ticketType?: string | null;
+  denunciaReportId?: string | null;
+  denunciaReportStatus?: DenunciaReportStatus | null;
   originalChannelName: string;
   mainMessageId: string;
   assignedRoleId?: string | null;
@@ -45,6 +50,8 @@ interface ServiceAssignmentRow {
   guild_id: string;
   service_kind: ServiceKind;
   ticket_type: string | null;
+  denuncia_report_id: string | null;
+  denuncia_report_status: DenunciaReportStatus | null;
   original_channel_name: string;
   main_message_id: string;
   assigned_staff_id: string | null;
@@ -68,6 +75,9 @@ database.exec(`
     guild_id TEXT NOT NULL,
     service_kind TEXT NOT NULL CHECK(service_kind IN ('ticket', 'proposal')),
     ticket_type TEXT,
+    denuncia_report_id TEXT,
+    denuncia_report_status TEXT
+      CHECK(denuncia_report_status IN ('OPEN', 'IN_ANALYSIS', 'COMPLETED')),
     original_channel_name TEXT NOT NULL,
     main_message_id TEXT NOT NULL UNIQUE,
     assigned_staff_id TEXT,
@@ -115,6 +125,18 @@ const migrateServiceAssignments = database.transaction(() => {
         CHECK(is_closing IN (0, 1))
     `);
   }
+
+  if (!assignmentColumns.has("denuncia_report_id")) {
+    database.exec("ALTER TABLE service_assignments ADD COLUMN denuncia_report_id TEXT");
+  }
+
+  if (!assignmentColumns.has("denuncia_report_status")) {
+    database.exec(`
+      ALTER TABLE service_assignments
+      ADD COLUMN denuncia_report_status TEXT
+        CHECK(denuncia_report_status IN ('OPEN', 'IN_ANALYSIS', 'COMPLETED'))
+    `);
+  }
 });
 
 migrateServiceAssignments.immediate();
@@ -134,6 +156,8 @@ function toAssignment(row: ServiceAssignmentRow | undefined): ServiceAssignment 
     guildId: row.guild_id,
     serviceKind: row.service_kind,
     ticketType: row.ticket_type,
+    denunciaReportId: row.denuncia_report_id,
+    denunciaReportStatus: row.denuncia_report_status,
     originalChannelName: row.original_channel_name,
     mainMessageId: row.main_message_id,
     assignedStaffId: row.assigned_staff_id,
@@ -158,6 +182,8 @@ const insertServiceStatement = database.prepare(`
       guild_id,
       service_kind,
       ticket_type,
+      denuncia_report_id,
+      denuncia_report_status,
       original_channel_name,
       main_message_id,
       assigned_role_id,
@@ -169,6 +195,8 @@ const insertServiceStatement = database.prepare(`
       @guildId,
       @serviceKind,
       @ticketType,
+      @denunciaReportId,
+      @denunciaReportStatus,
       @originalChannelName,
       @mainMessageId,
       @assignedRoleId,
@@ -229,6 +257,15 @@ const deleteStatement = database.prepare(`
   WHERE channel_id = ?
 `);
 
+const updateDenunciaReportStatusStatement = database.prepare(`
+  UPDATE service_assignments
+  SET denuncia_report_status = ?, updated_at = CURRENT_TIMESTAMP
+  WHERE channel_id = ?
+    AND service_kind = 'ticket'
+    AND ticket_type = 'denuncia'
+    AND denuncia_report_id = ?
+`);
+
 function getByChannelId(channelId: string): ServiceAssignment | undefined {
   return toAssignment(getByChannelStatement.get(channelId) as ServiceAssignmentRow | undefined);
 }
@@ -238,6 +275,8 @@ const registerServiceTransaction = database.transaction(
     insertServiceStatement.run({
       ...input,
       ticketType: input.ticketType ?? null,
+      denunciaReportId: input.denunciaReportId ?? null,
+      denunciaReportStatus: input.denunciaReportStatus ?? null,
       assignedRoleId: input.assignedRoleId ?? null,
       assignedRoleOverwriteCreated: input.assignedRoleOverwriteCreated ? 1 : 0,
     });
@@ -343,6 +382,14 @@ export const serviceAssignmentStore = {
 
   cancelClosing(channelId: string, staffUserId: string): boolean {
     return cancelClosingStatement.run(channelId, staffUserId).changes === 1;
+  },
+
+  updateDenunciaReportStatus(
+    channelId: string,
+    reportId: string,
+    status: DenunciaReportStatus,
+  ): boolean {
+    return updateDenunciaReportStatusStatement.run(status, channelId, reportId).changes === 1;
   },
 
   remove(channelId: string): boolean {
