@@ -3,13 +3,18 @@ import {
   ChannelType,
   EmbedBuilder,
   GuildMember,
-  PermissionFlagsBits,
 } from "discord.js";
 import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
 import { denunciaEvidenceStore } from "../data/denunciaEvidenceStore.js";
 import { bridgeCreatedTicket } from "../services/denunciasBridgeService.js";
 import { splitLongEmbedFields } from "../utils/discordEmbed.js";
 import { buildDenunciaStatusField } from "../utils/denunciaStatusPresentation.js";
+import {
+  buildTicketPermissionOverwrites,
+  getTicketVisibilityRoleIds,
+  INITIAL_TICKET_ROLE_IDS,
+  parseGlobalTicketRoleIds,
+} from "../utils/ticketVisibility.js";
 import {
   buildServiceActionRow,
   buildServiceStateFields,
@@ -29,17 +34,6 @@ interface TicketData {
   location?: string;
   date?: string;
 }
-
-const INITIAL_TICKET_ROLE_IDS: Record<string, string | null> = {
-  suporte: null,
-  denuncia: "1542750669520244836",
-  bugs: null,
-  eventos: "1544080659386077224",
-  creators: "1547745200942751864",
-  lore: "1542739636898758706",
-  financeiro: "1547745797586554910",
-  doacoes: null,
-};
 
 export function buildInitialDenunciaStatusFields(type: string): APIEmbedField[] {
   return type === "denuncia"
@@ -89,22 +83,9 @@ const categoryId = categoryIds[type];
       return;
     }
 
-    const globalTicketRoleIds = [
-      ...new Set(
-        process.env.GLOBAL_TICKET_ROLE_IDS
-          ?.split(",")
-          .map((id) => id.trim())
-          .filter(Boolean) ?? [],
-      ),
-    ];
-
-    if (globalTicketRoleIds.length === 0) {
-      await interaction.editReply({
-        content: "❌ Nenhum cargo com acesso global aos tickets foi configurado.",
-      });
-
-      return;
-    }
+    const globalTicketRoleIds = parseGlobalTicketRoleIds(
+      process.env.GLOBAL_TICKET_ROLE_IDS,
+    );
 
     /*
      * Define o nome do ticket de acordo com o tipo.
@@ -123,8 +104,22 @@ const categoryId = categoryIds[type];
 
     const ticketType = typeNames[type] ?? "ticket";
     const initialAssignedRoleId = INITIAL_TICKET_ROLE_IDS[ticketType] ?? null;
+    const visibilityRoleIds = getTicketVisibilityRoleIds(
+      ticketType,
+      globalTicketRoleIds,
+    );
+
+    if (visibilityRoleIds.length === 0) {
+      await interaction.editReply({
+        content: "❌ Nenhum cargo com acesso global aos tickets foi configurado.",
+      });
+
+      return;
+    }
+
     const initialRoleOverwriteCreated =
       initialAssignedRoleId !== null &&
+      visibilityRoleIds.includes(initialAssignedRoleId) &&
       !globalTicketRoleIds.includes(initialAssignedRoleId);
 
     const username = member.user.username
@@ -161,51 +156,12 @@ const categoryId = categoryIds[type];
      * Permissões do ticket.
      */
 
-    const permissionOverwrites = [
-      {
-        id: interaction.guild.roles.everyone.id,
-        deny: [PermissionFlagsBits.ViewChannel],
-      },
-
-      {
-        id: interaction.client.user.id,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory,
-          PermissionFlagsBits.ManageChannels,
-        ],
-      },
-
-      {
-        id: member.id,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory,
-        ],
-      },
-
-      ...globalTicketRoleIds.map((roleId) => ({
-        id: roleId,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory,
-        ],
-      })),
-
-      ...(initialRoleOverwriteCreated
-        ? [{
-            id: initialAssignedRoleId,
-            allow: [
-              PermissionFlagsBits.ViewChannel,
-              PermissionFlagsBits.SendMessages,
-              PermissionFlagsBits.ReadMessageHistory,
-            ],
-          }]
-        : []),
-    ];
+    const permissionOverwrites = buildTicketPermissionOverwrites({
+      everyoneRoleId: interaction.guild.roles.everyone.id,
+      botUserId: interaction.client.user.id,
+      authorId: member.id,
+      visibilityRoleIds,
+    });
 
     /*
  * Cria o canal dentro da categoria correspondente ao tipo.

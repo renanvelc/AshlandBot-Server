@@ -6,7 +6,6 @@ import {
   GuildMember,
   ModalBuilder,
   ModalSubmitInteraction,
-  PermissionFlagsBits,
   TextChannel,
   TextInputBuilder,
   TextInputStyle,
@@ -15,13 +14,14 @@ import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
 import { requestCloseTicket } from "./closeTicket.js";
 import { splitLongEmbedFields } from "../utils/discordEmbed.js";
 import {
+  buildTicketPermissionOverwrites,
+  getTicketVisibilityRoleIds,
+  parseGlobalTicketRoleIds,
+} from "../utils/ticketVisibility.js";
+import {
   buildServiceActionRow,
   buildServiceStateFields,
 } from "./serviceAssignmentHandler.js";
-
-function getStaffRoleIds(): string[] {
-  return process.env.ADMIN_ROLE_IDS?.split(",").map((id) => id.trim()).filter(Boolean) ?? [];
-}
 
 function sanitizeChannelName(value: string): string {
   const sanitized = value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -71,17 +71,15 @@ export async function handlePropostaModal(interaction: ModalSubmitInteraction) {
   const responsibleName = interaction.fields.getTextInputValue("proposta_responsavel").trim();
   const description = interaction.fields.getTextInputValue("proposta_descricao").trim();
   const categoryId = process.env.PROPOSTA_CATEGORY_ID;
-  const staffRoleIds = getStaffRoleIds();
+  const visibilityRoleIds = getTicketVisibilityRoleIds(
+    "proposta",
+    parseGlobalTicketRoleIds(process.env.GLOBAL_TICKET_ROLE_IDS),
+  );
 
   await interaction.deferReply({ ephemeral: true });
 
   if (!categoryId) {
     await interaction.editReply({ content: "❌ PROPOSTA_CATEGORY_ID não foi configurada no arquivo .env." });
-    return;
-  }
-
-  if (!staffRoleIds.length) {
-    await interaction.editReply({ content: "❌ Nenhum cargo da Staff foi configurado." });
     return;
   }
 
@@ -108,12 +106,12 @@ export async function handlePropostaModal(interaction: ModalSubmitInteraction) {
     return;
   }
 
-  const permissionOverwrites = [
-    { id: interaction.guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
-    { id: interaction.client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels] },
-    { id: member.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
-    ...staffRoleIds.map((roleId) => ({ id: roleId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] })),
-  ];
+  const permissionOverwrites = buildTicketPermissionOverwrites({
+    everyoneRoleId: interaction.guild.roles.everyone.id,
+    botUserId: interaction.client.user.id,
+    authorId: member.id,
+    visibilityRoleIds,
+  });
 
   try {
     const channel = await interaction.guild.channels.create({
