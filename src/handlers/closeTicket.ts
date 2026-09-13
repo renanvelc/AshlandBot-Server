@@ -15,11 +15,25 @@ import {
 } from "../data/serviceAssignmentStore.js";
 import { ticketRankingStore } from "../data/ticketRanking.js";
 import { canManageTickets } from "../utils/staff.js";
+import { canCloseAllowlist } from "../utils/allowlistVisibility.js";
 import { enqueueServiceAction } from "./serviceAssignmentHandler.js";
 
 type CloseReservation =
   | { reserved: false; error: string }
   | { reserved: true; assignment: ServiceAssignment };
+
+type AllowlistCloseReservation =
+  | { reserved: false; error: string }
+  | { reserved: true; candidateUserId: string };
+
+const closingAllowlistChannelIds = new Set<string>();
+
+export interface AllowlistCloseDependencies {
+  getApplication?: (channelId: string) => ReturnType<typeof allowlistStore.get>;
+  markClosed?: (channelId: string) => void;
+  generateTranscript?: typeof generateTicketTranscript;
+  waitBeforeDelete?: () => Promise<void>;
+}
 
 function getTicketType(channel: TextChannel): string {
   return channel.name.split("-")[0] || "ticket";
@@ -282,4 +296,157 @@ export async function cancelCloseTicket(interaction: ButtonInteraction): Promise
     content: "❌ Fechamento cancelado.",
     components: [],
   });
+}
+
+export async function requestCloseAllowlist(
+  interaction: ButtonInteraction,
+): Promise<void> {
+  if (!interaction.inCachedGuild() || interaction.channel?.type !== ChannelType.GuildText) {
+    await interaction.reply({
+      content: "❌ Esta ação só pode ser utilizada em uma Allowlist no servidor.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  if (!canCloseAllowlist(interaction.member)) {
+    await interaction.editReply({
+      content: "❌ Apenas a equipe autorizada da Allowlist pode fechar este canal.",
+    });
+    return;
+  }
+
+  const application = allowlistStore.get(interaction.channel.id);
+  if (
+    !application ||
+    application.guildId !== interaction.guildId ||
+    application.status === "closed"
+  ) {
+    await interaction.editReply({
+      content: "❌ Este canal não possui uma Allowlist aberta válida.",
+    });
+    return;
+  }
+
+  const confirmButton = new ButtonBuilder()
+    .setCustomId("allowlist_close_confirm")
+    .setLabel("Confirmar fechamento")
+    .setEmoji("✅")
+    .setStyle(ButtonStyle.Danger);
+  const cancelButton = new ButtonBuilder()
+    .setCustomId("allowlist_close_cancel")
+    .setLabel("Cancelar")
+    .setEmoji("❌")
+    .setStyle(ButtonStyle.Secondary);
+
+  await interaction.editReply({
+    content:
+      "⚠️ **Tem certeza que deseja fechar esta Allowlist?**\n\n" +
+      "Após a confirmação, o canal será encerrado.",
+    components: [
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        confirmButton,
+        cancelButton,
+      ),
+    ],
+  });
+}
+
+export async function confirmCloseAllowlist(
+  interaction: ButtonInteraction,
+  dependencies: AllowlistCloseDependencies = {},
+): Promise<void> {
+  if (!interaction.inCachedGuild() || interaction.channel?.type !== ChannelType.GuildText) {
+    await interaction.reply({
+      content: "❌ Esta ação só pode ser utilizada em uma Allowlist no servidor.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  await interaction.deferUpdate();
+
+  if (!canCloseAllowlist(interaction.member)) {
+    await interaction.editReply({
+      content: "❌ Apenas a equipe autorizada da Allowlist pode fechar este canal.",
+      components: [],
+    });
+    return;
+  }
+
+  const channel = interaction.channel;
+  const getApplication = dependencies.getApplication ?? allowlistStore.get.bind(allowlistStore);
+  const closeReservation = await enqueueServiceAction<AllowlistCloseReservation>(channel.id, () => {
+    const application = getApplication(channel.id);
+    if (
+      !application ||
+      application.guildId !== interaction.guildId ||
+      application.status === "closed"
+    ) {
+      return {
+        reserved: false,
+        error: "❌ Este canal não possui uma Allowlist aberta válida.",
+      };
+    }
+    if (closingAllowlistChannelIds.has(channel.id)) {
+      return {
+        reserved: false,
+        error: "❌ Esta Allowlist já está sendo fechada.",
+      };
+    }
+
+    closingAllowlistChannelIds.add(channel.id);
+    return { reserved: true, candidateUserId: application.userId };
+  });
+
+  if (!closeReservation.reserved) {
+    await interaction.editReply({
+      content: closeReservation.error,
+      components: [],
+    });
+    return;
+  }
+
+  try {
+    await interaction.editReply({
+      content: "🗑️ Fechando Allowlist...",
+      components: [],
+    });
+  } catch (error) {
+    closingAllowlistChannelIds.delete(channel.id);
+    throw error;
+  }
+
+  try {
+    await (dependencies.generateTranscript ?? generateTicketTranscript)(channel);
+  } catch (error) {
+    console.error(`[Allowlist:${channel.id}] Erro ao gerar transcript:`, error);
+    await interaction.editReply({
+      content:
+        "❌ Não foi possível gerar o transcript. " +
+        "A Allowlist não foi apagada para evitar perda da conversa.",
+      components: [],
+    }).catch(() => undefined);
+    closingAllowlistChannelIds.delete(channel.id);
+    return;
+  }
+
+  try {
+    await (dependencies.waitBeforeDelete ??
+      (() => new Promise((resolve) => setTimeout(resolve, 2_000))))();
+    await channel.delete();
+    (dependencies.markClosed ?? allowlistStore.markClosed.bind(allowlistStore))(channel.id);
+  } catch (error) {
+    console.error(`[Allowlist:${channel.id}] Erro ao apagar canal:`, error);
+    await interaction.editReply({
+      content:
+        "❌ O transcript foi gerado, mas não foi possível excluir o canal. " +
+        "Verifique as permissões do bot e tente novamente.",
+      components: [],
+    }).catch(() => undefined);
+  } finally {
+    closingAllowlistChannelIds.delete(channel.id);
+  }
 }

@@ -17,6 +17,7 @@ import {
 import {
   requestCloseTicket,
   confirmCloseTicket,
+  confirmCloseAllowlist,
   cancelCloseTicket,
 } from "../handlers/closeTicket.js";
 
@@ -866,6 +867,16 @@ if (
     // ======================================
     // FECHAR TICKET
     // ======================================
+
+    if (interaction.customId === "allowlist_close_confirm") {
+      await confirmCloseAllowlist(interaction);
+      return;
+    }
+
+    if (interaction.customId === "allowlist_close_cancel") {
+      await cancelCloseTicket(interaction);
+      return;
+    }
 
     if (interaction.customId === "ticket_close") {
       await requestCloseTicket(interaction);

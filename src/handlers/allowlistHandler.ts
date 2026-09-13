@@ -15,7 +15,7 @@ import {
 
 import { startAllowlistQuestionnaire } from "./allowlistQuiz.js";
 import { allowlistStore } from "../data/allowlistStore.js";
-import { requestCloseTicket } from "./closeTicket.js";
+import { requestCloseAllowlist } from "./closeTicket.js";
 import { splitLongEmbedFields } from "../utils/discordEmbed.js";
 import { hasConfiguredStaffRole } from "../utils/staff.js";
 import {
@@ -534,7 +534,7 @@ if (isRejection) {
 
 
   // ==========================================================
-// FECHAR TICKET — SOMENTE STAFF
+// FECHAR ALLOWLIST — SOMENTE CARGOS CONFIGURADOS
 // ==========================================================
 
 if (
@@ -559,37 +559,17 @@ if (
 
 
   // --------------------------------------------------------
-  // VERIFICAR STAFF
-  // --------------------------------------------------------
-
-  const member =
-    interaction.member as GuildMember;
-
-
-  if (!isStaffMember(member)) {
-
-    await interaction.reply({
-      content:
-        "❌ Apenas a Staff pode fechar este ticket.",
-      ephemeral: true,
-    });
-
-    return;
-  }
-
-
-  // --------------------------------------------------------
-  // FECHAR TICKET
+  // FECHAR ALLOWLIST
   // --------------------------------------------------------
 
   console.log("========================================");
-  console.log("🔒 FECHAMENTO MANUAL DE TICKET");
+  console.log("🔒 FECHAMENTO MANUAL DE ALLOWLIST");
   console.log("🎫 Ticket:", interaction.channel?.id);
-  console.log("👮 Staff:", member.user.tag);
+  console.log("👮 Responsável:", interaction.user.tag);
   console.log("========================================");
 
 
-  await requestCloseTicket(interaction);
+  await requestCloseAllowlist(interaction);
 
   return;
 }

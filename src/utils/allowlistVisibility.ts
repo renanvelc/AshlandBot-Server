@@ -1,4 +1,5 @@
 import { PermissionFlagsBits } from "discord.js";
+import type { GuildMember } from "discord.js";
 
 const DISCORD_ROLE_ID_PATTERN = /^[1-9]\d{16,19}$/;
 
@@ -20,6 +21,18 @@ export function getConfiguredAllowlistViewRoleIds(
   environment: NodeJS.ProcessEnv = process.env,
 ): string[] {
   return parseAllowlistViewRoleIds(environment.ALLOWLIST_VIEW_ROLE_IDS);
+}
+
+export function canCloseAllowlist(
+  member: Pick<GuildMember, "roles">,
+  environment: NodeJS.ProcessEnv = process.env,
+): boolean {
+  // A configuracao da Allowlist define, intencionalmente, visibilidade e fechamento.
+  const roleIds = getConfiguredAllowlistViewRoleIds(environment);
+  return (
+    roleIds.length === 3 &&
+    roleIds.some((roleId) => member.roles.cache.has(roleId))
+  );
 }
 
 interface BuildAllowlistPermissionOverwritesInput {

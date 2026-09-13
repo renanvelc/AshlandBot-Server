@@ -3,6 +3,7 @@ import test from "node:test";
 import { PermissionFlagsBits } from "discord.js";
 import {
   buildAllowlistPermissionOverwrites,
+  canCloseAllowlist,
   getConfiguredAllowlistViewRoleIds,
   parseAllowlistViewRoleIds,
 } from "../dist/utils/allowlistVisibility.js";
@@ -12,6 +13,16 @@ const ALLOWLIST_ROLES = [
   "1548456214378061914",
   "1478758261300789491",
 ];
+
+function memberWithRoles(roleIds) {
+  return {
+    roles: {
+      cache: {
+        has: (roleId) => roleIds.includes(roleId),
+      },
+    },
+  };
+}
 
 test("configuração da allowlist ignora cargos gerais de staff e tickets", () => {
   const roleIds = getConfiguredAllowlistViewRoleIds({
@@ -73,4 +84,37 @@ test("overwrites permitem somente os três cargos, autor e bot e bloqueiam every
   }
   assert.equal(overwrites.filter(({ id }) => id === ALLOWLIST_ROLES[0]).length, 1);
   assert.equal(overwrites.some(({ id }) => id === "id-invalido"), false);
+});
+
+test("cada cargo configurado pode fechar uma Allowlist", () => {
+  const environment = {
+    ALLOWLIST_VIEW_ROLE_IDS: ALLOWLIST_ROLES.join(","),
+    ADMIN_ROLE_IDS: "1520917033393586296",
+    GLOBAL_TICKET_ROLE_IDS: "1548496770152271992",
+  };
+
+  for (const roleId of ALLOWLIST_ROLES) {
+    assert.equal(canCloseAllowlist(memberWithRoles([roleId]), environment), true);
+  }
+});
+
+test("cargos administrativos e globais nao autorizam fechamento de Allowlist", () => {
+  const environment = {
+    ALLOWLIST_VIEW_ROLE_IDS: ALLOWLIST_ROLES.join(","),
+    ADMIN_ROLE_IDS: "1520917033393586296",
+    GLOBAL_TICKET_ROLE_IDS: "1548496770152271992",
+  };
+
+  assert.equal(
+    canCloseAllowlist(memberWithRoles([environment.ADMIN_ROLE_IDS]), environment),
+    false,
+  );
+  assert.equal(
+    canCloseAllowlist(
+      memberWithRoles([environment.GLOBAL_TICKET_ROLE_IDS]),
+      environment,
+    ),
+    false,
+  );
+  assert.equal(canCloseAllowlist(memberWithRoles([]), environment), false);
 });
