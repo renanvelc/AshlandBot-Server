@@ -39,6 +39,7 @@ import {
   isSuggestionResetCustomId,
   sugestoesCommand,
 } from "../commands/sugestoes.js";
+import { adicionarDenunciadoCommand } from "../commands/adicionarDenunciado.js";
 import {
   handleServiceAssignmentButton,
   handleServiceAreaSelect,
@@ -66,6 +67,7 @@ commands.set(setupRulesCommand.data.name, setupRulesCommand);
 commands.set(sendTicketCommand.data.name, sendTicketCommand);
 commands.set(propostaCommand.data.name, propostaCommand);
 commands.set(sugestoesCommand.data.name, sugestoesCommand);
+commands.set(adicionarDenunciadoCommand.data.name, adicionarDenunciadoCommand);
 
 // ==========================================
 // MODAL - SUPORTE

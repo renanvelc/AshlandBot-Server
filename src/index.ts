@@ -25,6 +25,7 @@ import { sendTicketCommand } from "./commands/sendTicket.js";
 import { propostaCommand } from "./commands/proposta.js";
 import { handleMessageCreate } from "./events/messageCreate.js";
 import { sugestoesCommand } from "./commands/sugestoes.js";
+import { adicionarDenunciadoCommand } from "./commands/adicionarDenunciado.js";
 import { startDenunciasStatusServer } from "./services/denunciasStatusBridgeServer.js";
 import { denunciaEvidenceSyncWorker } from "./services/denunciaEvidenceSyncWorker.js";
 import {
@@ -109,6 +110,7 @@ async function registerCommands() {
     sendTicketCommand.data.toJSON(),
     propostaCommand.data.toJSON(),
     sugestoesCommand.data.toJSON(),
+    adicionarDenunciadoCommand.data.toJSON(),
   ];
 
   console.log("🧹 Limpando comandos antigos...");
