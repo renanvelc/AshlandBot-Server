@@ -16,6 +16,7 @@ import {
 import { ticketRankingStore } from "../data/ticketRanking.js";
 import { canManageTickets } from "../utils/staff.js";
 import { canCloseAllowlist } from "../utils/allowlistVisibility.js";
+import { cleanupAllowlistInProgressRole } from "../utils/allowlistRoles.js";
 import { enqueueServiceAction } from "./serviceAssignmentHandler.js";
 
 type CloseReservation =
@@ -33,6 +34,7 @@ export interface AllowlistCloseDependencies {
   markClosed?: (channelId: string) => void;
   generateTranscript?: typeof generateTicketTranscript;
   waitBeforeDelete?: () => Promise<void>;
+  cleanupInProgressRole?: typeof cleanupAllowlistInProgressRole;
 }
 
 function getTicketType(channel: TextChannel): string {
@@ -431,6 +433,30 @@ export async function confirmCloseAllowlist(
     }).catch(() => undefined);
     closingAllowlistChannelIds.delete(channel.id);
     return;
+  }
+
+  const cleanupResult = await (
+    dependencies.cleanupInProgressRole ?? cleanupAllowlistInProgressRole
+  )(
+    interaction.guild,
+    closeReservation.candidateUserId,
+    process.env.ALLOWLIST_IN_PROGRESS_ROLE_ID,
+  );
+
+  if (cleanupResult.status === "configuration_missing") {
+    console.error(
+      `[Allowlist:${channel.id}] ALLOWLIST_IN_PROGRESS_ROLE_ID não está configurado; o fechamento continuará.`,
+    );
+  } else if (cleanupResult.status === "member_unavailable") {
+    console.warn(
+      `[Allowlist:${channel.id}] Candidato ${closeReservation.candidateUserId} não está disponível na guild; o fechamento continuará.`,
+      cleanupResult.error,
+    );
+  } else if (cleanupResult.status === "remove_failed") {
+    console.error(
+      `[Allowlist:${channel.id}] Falha ao remover o cargo de andamento de ${closeReservation.candidateUserId}; o fechamento continuará:`,
+      cleanupResult.error,
+    );
   }
 
   try {

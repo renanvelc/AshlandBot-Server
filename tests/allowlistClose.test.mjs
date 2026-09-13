@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { ChannelType } from "discord.js";
 import { confirmCloseAllowlist } from "../dist/handlers/closeTicket.js";
@@ -103,6 +104,10 @@ test("fechamento autorizado preserva transcript, exclusao e marcacao como fechad
       generateTranscript: async () => {
         events.push("transcript");
       },
+      cleanupInProgressRole: async (_guild, userId) => {
+        events.push(`cleanup:${userId}`);
+        return { status: "removed" };
+      },
       waitBeforeDelete: async () => undefined,
       markClosed: () => {
         events.push("markClosed");
@@ -111,11 +116,80 @@ test("fechamento autorizado preserva transcript, exclusao e marcacao como fechad
 
     assert.deepEqual(events, [
       "transcript",
+      "cleanup:candidate-1",
       "delete",
       "markClosed",
     ]);
     assert.match(interaction.replies[0].content, /Fechando Allowlist/i);
     assert.deepEqual(interaction.replies[0].components, []);
+  } finally {
+    if (previousViewRoles === undefined) delete process.env.ALLOWLIST_VIEW_ROLE_IDS;
+    else process.env.ALLOWLIST_VIEW_ROLE_IDS = previousViewRoles;
+  }
+});
+
+test("primeiro clique apenas solicita confirmacao e nao remove cargo", async () => {
+  const source = await readFile(
+    new URL("../src/handlers/closeTicket.ts", import.meta.url),
+    "utf8",
+  );
+  const requestStart = source.indexOf("export async function requestCloseAllowlist");
+  const confirmationStart = source.indexOf(
+    "export async function confirmCloseAllowlist",
+    requestStart,
+  );
+  const requestSource = source.slice(requestStart, confirmationStart);
+
+  assert.match(requestSource, /allowlist_close_confirm/);
+  assert.doesNotMatch(
+    requestSource,
+    /cleanupAllowlistInProgressRole|removeAllowlistInProgressRole|roles\.remove/,
+  );
+});
+
+test("falha ou ausencia do membro nao impede transcript, delete e persistencia", async () => {
+  const previousViewRoles = process.env.ALLOWLIST_VIEW_ROLE_IDS;
+  process.env.ALLOWLIST_VIEW_ROLE_IDS = ALLOWLIST_ROLES.join(",");
+
+  try {
+    for (const cleanupResult of [
+      { status: "not_present" },
+      { status: "remove_failed", error: new Error("Missing Permissions") },
+      { status: "member_unavailable", error: new Error("Unknown Member") },
+    ]) {
+      const events = [];
+      const channel = {
+        id: `allowlist-${cleanupResult.status}`,
+        type: ChannelType.GuildText,
+        delete: async () => events.push("delete"),
+      };
+      const interaction = createInteraction(
+        memberWithRoles([ALLOWLIST_ROLES[0]]),
+        channel,
+      );
+
+      await confirmCloseAllowlist(interaction.value, {
+        getApplication: () => ({
+          guildId: "guild-1",
+          status: "under_review",
+          userId: "persisted-candidate",
+        }),
+        generateTranscript: async () => events.push("transcript"),
+        cleanupInProgressRole: async (_guild, userId) => {
+          events.push(`cleanup:${userId}`);
+          return cleanupResult;
+        },
+        waitBeforeDelete: async () => undefined,
+        markClosed: () => events.push("markClosed"),
+      });
+
+      assert.deepEqual(events, [
+        "transcript",
+        "cleanup:persisted-candidate",
+        "delete",
+        "markClosed",
+      ]);
+    }
   } finally {
     if (previousViewRoles === undefined) delete process.env.ALLOWLIST_VIEW_ROLE_IDS;
     else process.env.ALLOWLIST_VIEW_ROLE_IDS = previousViewRoles;
@@ -153,6 +227,7 @@ test("double-click de confirmacao continua protegido", async () => {
         reportTranscriptStarted();
         await transcriptGate;
       },
+      cleanupInProgressRole: async () => ({ status: "removed" }),
       waitBeforeDelete: async () => undefined,
       markClosed: () => events.push("markClosed"),
     };

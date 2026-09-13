@@ -22,6 +22,11 @@ import {
   buildAllowlistPermissionOverwrites,
   getConfiguredAllowlistViewRoleIds,
 } from "../utils/allowlistVisibility.js";
+import {
+  applyAllowlistApprovalRoles,
+  cleanupAllowlistInProgressRole,
+  tryEnsureAllowlistInProgressRole,
+} from "../utils/allowlistRoles.js";
 
 const MIN_HISTORY_CHARACTERS = 500;
 
@@ -304,6 +309,9 @@ if (isRejection) {
       const interviewRoleId =
         process.env.ALLOWLIST_ENTREVISTA_ROLE_ID;
 
+      const inProgressRoleId =
+        process.env.ALLOWLIST_IN_PROGRESS_ROLE_ID;
+
       const approvedChannelId =
         process.env.ALLOWLIST_APPROVED_CHANNEL_ID;
 
@@ -317,6 +325,7 @@ if (isRejection) {
 
       if (
         !interviewRoleId ||
+        !inProgressRoleId ||
         !approvedChannelId ||
         !interviewVoiceChannelId
       ) {
@@ -383,37 +392,6 @@ if (isRejection) {
 
 
       // ------------------------------------------------------
-      // ADICIONAR CARGO
-      // ------------------------------------------------------
-
-      try {
-
-        await candidate.roles.add(
-          interviewRole
-        );
-
-        console.log(
-          `✅ Cargo de entrevista adicionado para ${candidate.user.tag}`
-        );
-
-      } catch (error) {
-
-        console.error(
-          "❌ Erro ao adicionar cargo de entrevista:",
-          error
-        );
-
-        await interaction.reply({
-          content:
-            "❌ Não foi possível adicionar o cargo de entrevista ao candidato. Verifique a hierarquia de cargos e as permissões do bot.",
-          ephemeral: true,
-        });
-
-        return;
-      }
-
-
-      // ------------------------------------------------------
       // BUSCAR CANAL DE RESULTADOS
       // ------------------------------------------------------
 
@@ -439,6 +417,52 @@ if (isRejection) {
         await interaction.reply({
           content:
             "❌ O canal de resultados configurado não é um canal de texto.",
+          ephemeral: true,
+        });
+
+        return;
+      }
+
+
+      // ------------------------------------------------------
+      // ATUALIZAR CARGOS DA ETAPA
+      // ------------------------------------------------------
+
+      let inProgressRoleRemovalFailed = false;
+
+      try {
+        const roleResult = await applyAllowlistApprovalRoles(
+          candidate,
+          interviewRole.id,
+          inProgressRoleId,
+        );
+
+        console.log(
+          `✅ Cargo de entrevista garantido para ${candidate.user.tag}`
+        );
+
+        if (roleResult.inProgressRole === "remove_failed") {
+          inProgressRoleRemovalFailed = true;
+          console.error(
+            `❌ O cargo de Allowlist em andamento não pôde ser removido de ${candidate.user.tag}:`,
+            roleResult.removalError,
+          );
+        } else {
+          console.log(
+            `✅ Estado de Allowlist em andamento processado para ${candidate.user.tag}: ${roleResult.inProgressRole}`,
+          );
+        }
+
+      } catch (error) {
+
+        console.error(
+          "❌ Erro ao adicionar cargo de entrevista:",
+          error
+        );
+
+        await interaction.reply({
+          content:
+            "❌ Não foi possível adicionar o cargo de entrevista ao candidato. Verifique a hierarquia de cargos e as permissões do bot.",
           ephemeral: true,
         });
 
@@ -526,6 +550,21 @@ if (isRejection) {
       );
 
       allowlistStore.markReviewed(ticketChannelId, "approved");
+
+      if (inProgressRoleRemovalFailed) {
+        await interaction.followUp({
+          content:
+            "⚠️ A Allowlist foi aprovada e o cargo de entrevista foi mantido, " +
+            "mas não foi possível remover o cargo de Allowlist em andamento. " +
+            "Verifique a hierarquia de cargos e as permissões do bot.",
+          ephemeral: true,
+        }).catch((error) => {
+          console.error(
+            "❌ Não foi possível informar o staff sobre a falha parcial dos cargos:",
+            error,
+          );
+        });
+      }
 
 
       return;
@@ -978,6 +1017,47 @@ console.log("========================================");
     characterHistory: history,
   });
 
+  let inProgressRoleWarning = "";
+  const inProgressRoleId = process.env.ALLOWLIST_IN_PROGRESS_ROLE_ID;
+
+  if (!inProgressRoleId) {
+    console.error(
+      `❌ ALLOWLIST_IN_PROGRESS_ROLE_ID não está configurado; o cargo não foi aplicado a ${member.user.tag}.`,
+    );
+    inProgressRoleWarning =
+      "\n\n⚠️ O ticket foi criado, mas não foi possível aplicar o cargo de Allowlist em andamento. A equipe foi orientada a verificar a configuração.";
+  } else {
+    let roleMember: GuildMember | undefined;
+
+    try {
+      roleMember = await interaction.guild.members.fetch(member.id);
+    } catch (error) {
+      console.error(
+        `❌ Não foi possível buscar ${member.user.tag} para aplicar o cargo de Allowlist em andamento:`,
+        error,
+      );
+      inProgressRoleWarning =
+        "\n\n⚠️ O ticket foi criado, mas não foi possível localizar seu membro para aplicar o cargo de Allowlist em andamento.";
+    }
+
+    const roleResult = roleMember
+      ? await tryEnsureAllowlistInProgressRole(roleMember, inProgressRoleId)
+      : undefined;
+
+    if (roleResult?.status === "add_failed") {
+      console.error(
+        `❌ Erro ao adicionar o cargo de Allowlist em andamento para ${member.user.tag}:`,
+        roleResult.error,
+      );
+      inProgressRoleWarning =
+        "\n\n⚠️ O ticket foi criado, mas não foi possível aplicar o cargo de Allowlist em andamento. Verifique as permissões e a hierarquia do bot.";
+    } else if (roleResult) {
+      console.log(
+        `✅ Cargo de Allowlist em andamento processado para ${member.user.tag}: ${roleResult.status}`,
+      );
+    }
+  }
+
 
   console.log("========================================");
   console.log("💾 ALLOWLIST SALVA");
@@ -1137,7 +1217,8 @@ console.log("========================================");
 
     content:
       `✅ Sua Allowlist foi registrada com sucesso!\n\n` +
-      `🎫 Seu ticket foi criado: ${ticketChannel}`,
+      `🎫 Seu ticket foi criado: ${ticketChannel}` +
+      inProgressRoleWarning,
 
   });
 
@@ -1312,7 +1393,7 @@ const messageId = rejectionData.reviewMessageId;
   // BUSCAR CANDIDATO
   // ==========================================================
 
-  let candidate: GuildMember;
+  let candidate: GuildMember | undefined;
 
 
   try {
@@ -1325,16 +1406,9 @@ const messageId = rejectionData.reviewMessageId;
   } catch (error) {
 
     console.error(
-      "❌ Erro ao buscar candidato:",
+      "⚠️ Candidato não está disponível na guild; a reprovação continuará:",
       error
     );
-
-    await interaction.editReply({
-      content:
-        "❌ Não foi possível encontrar o candidato no servidor.",
-    });
-
-    return;
   }
 
 
@@ -1345,7 +1419,7 @@ const messageId = rejectionData.reviewMessageId;
   let dmSent = false;
 
 
-  try {
+  if (candidate) try {
 
     const rejectionDM =
       new EmbedBuilder()
@@ -1649,19 +1723,51 @@ const messageId = rejectionData.reviewMessageId;
   // RESPOSTA PARA STAFF
   // ==========================================================
 
+  allowlistStore.markReviewed(ticketChannelId, "rejected");
+
+  const cleanupResult = await cleanupAllowlistInProgressRole(
+    interaction.guild,
+    rejectionData.userId,
+    process.env.ALLOWLIST_IN_PROGRESS_ROLE_ID,
+  );
+  let roleCleanupWarning = "";
+
+  if (cleanupResult.status === "configuration_missing") {
+    console.error(
+      "❌ ALLOWLIST_IN_PROGRESS_ROLE_ID não está configurado; a reprovação foi mantida sem remover o cargo.",
+    );
+    roleCleanupWarning =
+      "\n\n⚠️ A reprovação foi salva, mas a configuração do cargo de Allowlist em andamento está ausente.";
+  } else if (cleanupResult.status === "member_unavailable") {
+    console.warn(
+      `⚠️ Candidato ${rejectionData.userId} não está disponível na guild para remover o cargo de andamento.`,
+      cleanupResult.error,
+    );
+    roleCleanupWarning =
+      "\n\n⚠️ O candidato não está mais disponível no servidor; a reprovação foi salva normalmente.";
+  } else if (cleanupResult.status === "remove_failed") {
+    console.error(
+      `❌ Falha ao remover o cargo de Allowlist em andamento de ${rejectionData.userId}:`,
+      cleanupResult.error,
+    );
+    roleCleanupWarning =
+      "\n\n⚠️ A reprovação foi salva, mas não foi possível remover o cargo de Allowlist em andamento. Verifique as permissões e a hierarquia do bot.";
+  }
+
+  const candidateMention = candidate ? `${candidate}` : `<@${rejectionData.userId}>`;
+
   await interaction.editReply({
 
     content:
       dmSent
-        ? `✅ **__Allowlist recusada com sucesso.__**\n\n *__O motivo da recusa foi enviado por DM para ${candidate}.__*`
-        : `✅ **__Allowlist recusada com sucesso.__**\n\n⚠️ Não foi possível enviar a DM para ${candidate}. Verifique se as mensagens diretas do usuário estão habilitadas.`,
+        ? `✅ **__Allowlist recusada com sucesso.__**\n\n *__O motivo da recusa foi enviado por DM para ${candidateMention}.__*${roleCleanupWarning}`
+        : `✅ **__Allowlist recusada com sucesso.__**\n\n⚠️ Não foi possível enviar a DM para ${candidateMention}. Verifique se as mensagens diretas do usuário estão habilitadas.${roleCleanupWarning}`,
 
   });
-  allowlistStore.markReviewed(ticketChannelId, "rejected");
 
 
   console.log(
-    `❌ Allowlist de ${candidate.user.tag} recusada por ${member.user.tag}`
+    `❌ Allowlist de ${candidate?.user.tag ?? rejectionData.userId} recusada por ${member.user.tag}`
   );
 }
 
