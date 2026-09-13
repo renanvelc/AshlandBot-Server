@@ -106,7 +106,7 @@ function createSupportModal() {
 // MODAL - DENÚNCIA
 // ==========================================
 
-function createDenunciaModal() {
+export function createDenunciaModal() {
   const modal = new ModalBuilder()
     .setCustomId("ticket_modal_denuncia")
     .setTitle("Nova Denúncia");
@@ -135,14 +135,6 @@ function createDenunciaModal() {
     .setRequired(true)
     .setMaxLength(2000);
 
-  const evidenceInput = new TextInputBuilder()
-    .setCustomId("denuncia_evidence")
-    .setLabel("Links ou observações sobre as provas")
-    .setPlaceholder("Informe links externos aqui. Prints e imagens poderão ser enviados no ticket.")
-    .setStyle(TextInputStyle.Paragraph)
-    .setRequired(true)
-    .setMaxLength(2000);
-
   modal.addComponents(
     new ActionRowBuilder<TextInputBuilder>()
       .addComponents(involvedInput),
@@ -151,10 +143,7 @@ function createDenunciaModal() {
       .addComponents(occurredAtInput),
 
     new ActionRowBuilder<TextInputBuilder>()
-      .addComponents(descriptionInput),
-
-    new ActionRowBuilder<TextInputBuilder>()
-      .addComponents(evidenceInput)
+      .addComponents(descriptionInput)
   );
 
   return modal;
@@ -626,16 +615,12 @@ if (
       const description =
         interaction.fields.getTextInputValue("denuncia_description");
 
-      const evidence =
-        interaction.fields.getTextInputValue("denuncia_evidence");
-
       await requestDenunciaConfirmation(
         interaction,
         {
           involved,
           occurredAt,
           description,
-          evidence,
         }
       );
 

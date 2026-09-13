@@ -9,7 +9,7 @@ export interface DenunciaBridgePayload {
   involved: string;
   approximateDate: string;
   description: string;
-  evidence: string;
+  evidence?: string;
   createdAt: string;
 }
 
@@ -22,7 +22,7 @@ export interface DenunciaBridgeInput {
   involved: string;
   approximateDate: string;
   description: string;
-  evidence: string;
+  evidence?: string;
 }
 
 export type DenunciaBridgeResult =
@@ -109,7 +109,7 @@ export function buildDenunciaBridgePayload(
     involved: input.involved,
     approximateDate: input.approximateDate,
     description: input.description,
-    evidence: input.evidence,
+    ...(input.evidence === undefined ? {} : { evidence: input.evidence }),
     createdAt: now().toISOString(),
   };
 }

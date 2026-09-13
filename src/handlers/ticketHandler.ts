@@ -41,6 +41,26 @@ export function buildInitialDenunciaStatusFields(type: string): APIEmbedField[] 
     : [];
 }
 
+export function buildInitialDenunciaDataFields(data: TicketData): APIEmbedField[] {
+  return [
+    {
+      name: "ID/nome dos envolvidos",
+      value: data.reason ?? "Não informado",
+      inline: false,
+    },
+    {
+      name: "Data e horário aproximados",
+      value: data.date ?? "Não informado",
+      inline: false,
+    },
+    {
+      name: "Descrição clara do ocorrido",
+      value: data.description ?? "Não informado",
+      inline: false,
+    },
+  ];
+}
+
 export async function createTicket(
   interaction: any,
   type: string,
@@ -229,26 +249,7 @@ if (type === "suporte") {
         value: `${member}`,
         inline: true,
       },
-      {
-        name: "ID/nome dos envolvidos",
-        value: data.reason ?? "Não informado",
-        inline: false,
-      },
-      {
-        name: "Data e horário aproximados",
-        value: data.date ?? "Não informado",
-        inline: false,
-      },
-      {
-        name: "Descrição clara do ocorrido",
-        value: data.description ?? "Não informado",
-        inline: false,
-      },
-      {
-        name: "Prints, vídeos ou demais provas disponíveis",
-        value: data.evidence ?? "Nenhuma prova informada.",
-        inline: false,
-      }
+      ...buildInitialDenunciaDataFields(data),
     )
     .setColor(0xED4245)
     .setFooter({
@@ -552,7 +553,6 @@ if (type === "denuncia" && options.denunciaReportId) {
         involved: data.reason ?? "",
         approximateDate: data.date ?? "",
         description: data.description ?? "",
-        evidence: data.evidence ?? "",
       }).catch(() => {
         console.error("[DENUNCIAS-BRIDGE] falha inesperada", {
           reportId: options.denunciaReportId,

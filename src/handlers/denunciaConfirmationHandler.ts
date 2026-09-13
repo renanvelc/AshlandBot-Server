@@ -17,7 +17,6 @@ export interface PendingDenunciaData {
   involved: string;
   occurredAt: string;
   description: string;
-  evidence: string;
 }
 
 interface PendingDenunciaConfirmation {
@@ -136,6 +135,7 @@ export function isDenunciaConfirmationCustomId(customId: string): boolean {
 
 export async function handleDenunciaConfirmationButton(
   interaction: ButtonInteraction,
+  createDenunciaTicket: typeof createTicket = createTicket,
 ): Promise<void> {
   const match = denunciaConfirmationPattern.exec(interaction.customId);
   if (!match) {
@@ -202,14 +202,13 @@ export async function handleDenunciaConfirmationButton(
   try {
     const reportId = randomUUID();
 
-    await createTicket(
+    await createDenunciaTicket(
       interaction,
       "denuncia",
       {
         reason: consumed.data.involved,
         date: consumed.data.occurredAt,
         description: consumed.data.description,
-        evidence: consumed.data.evidence,
       },
       { skipInitialDefer: true, denunciaReportId: reportId },
     );

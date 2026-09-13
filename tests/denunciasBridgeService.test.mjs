@@ -98,6 +98,26 @@ test("denúncia envia payload, segredo e texto UTF-8 corretos", async () => {
   });
 });
 
+test("denúncia nova envia payload válido sem evidence textual", async () => {
+  let requestBody;
+  const input = createInput();
+  delete input.evidence;
+
+  const result = await bridgeCreatedTicket(input, {
+    fetch: async (_url, options) => {
+      requestBody = JSON.parse(options.body);
+      return response(201, "published");
+    },
+    logger: createLogger(),
+    now: () => fixedDate,
+    url: "http://127.0.0.1:3742",
+    secret,
+  });
+
+  assert.deepEqual(result, { kind: "published", status: 201 });
+  assert.equal(Object.hasOwn(requestBody, "evidence"), false);
+});
+
 for (const scenario of [
   { status: 200, body: "already_processed", kind: "already_processed" },
   { status: 202, body: "processing", kind: "processing" },
