@@ -10,7 +10,6 @@ import {
   TextInputStyle,
   ChannelType,
   GuildMember,
-  PermissionFlagsBits,
   TextChannel,
 } from "discord.js";
 
@@ -19,6 +18,10 @@ import { allowlistStore } from "../data/allowlistStore.js";
 import { requestCloseTicket } from "./closeTicket.js";
 import { splitLongEmbedFields } from "../utils/discordEmbed.js";
 import { hasConfiguredStaffRole } from "../utils/staff.js";
+import {
+  buildAllowlistPermissionOverwrites,
+  getConfiguredAllowlistViewRoleIds,
+} from "../utils/allowlistVisibility.js";
 
 const MIN_HISTORY_CHARACTERS = 500;
 
@@ -868,24 +871,19 @@ console.log("========================================");
 
 
   // ==========================================================
-  // CARGOS DA STAFF
+  // CARGOS COM VISIBILIDADE DA ALLOWLIST
   // ==========================================================
 
-  const adminRoleIds =
-    process.env.ADMIN_ROLE_IDS
-      ?.split(",")
-      .map(id => id.trim())
-      .filter(Boolean);
+  const allowlistViewRoleIds = getConfiguredAllowlistViewRoleIds();
 
 
   if (
-    !adminRoleIds ||
-    adminRoleIds.length === 0
+    allowlistViewRoleIds.length !== 3
   ) {
 
     await interaction.editReply({
       content:
-        "❌ Os cargos da Staff não estão configurados.",
+        "❌ Os três cargos com acesso à Allowlist não estão configurados corretamente.",
     });
 
     return;
@@ -941,52 +939,12 @@ console.log("========================================");
   // PERMISSÕES
   // ==========================================================
 
-  const permissionOverwrites = [
-
-    {
-      id:
-        interaction.guild.roles.everyone.id,
-
-      deny: [
-        PermissionFlagsBits.ViewChannel,
-      ],
-    },
-
-    {
-      id:
-        interaction.client.user.id,
-
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory,
-        PermissionFlagsBits.ManageChannels,
-      ],
-    },
-
-    {
-      id: member.id,
-
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory,
-      ],
-    },
-
-    ...adminRoleIds.map(roleId => ({
-
-      id: roleId,
-
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory,
-      ],
-
-    })),
-
-  ];
+  const permissionOverwrites = buildAllowlistPermissionOverwrites({
+    everyoneRoleId: interaction.guild.roles.everyone.id,
+    botUserId: interaction.client.user.id,
+    authorId: member.id,
+    viewRoleIds: allowlistViewRoleIds,
+  });
 
 
   // ==========================================================
