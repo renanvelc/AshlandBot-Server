@@ -49,6 +49,7 @@ function createHarness(options = {}) {
   const replies = [];
   const edits = [];
   const logs = [];
+  const syncCalls = [];
   const existingOverwrites = options.existingOverwrites ?? new Map();
   const channel = {
     id: CHANNEL_ID,
@@ -58,6 +59,15 @@ function createHarness(options = {}) {
       edit: async (...args) => {
         edits.push(args);
         if (options.failOverwrite) throw new Error("Missing Permissions");
+        existingOverwrites.set(args[0], {
+          id: args[0],
+          type: OverwriteType.Member,
+          allow: new PermissionsBitField([
+            PermissionFlagsBits.ViewChannel,
+            PermissionFlagsBits.SendMessages,
+            PermissionFlagsBits.ReadMessageHistory,
+          ]),
+        });
       },
     },
   };
@@ -67,6 +77,7 @@ function createHarness(options = {}) {
   };
   const targetMember = options.targetMember ?? {
     id: targetUser.id,
+    displayName: options.targetDisplayName ?? "Nome no Servidor",
     guild: { id: options.targetGuildId ?? GUILD_ID },
   };
   const storedAssignment = options.assignment === undefined
@@ -77,6 +88,7 @@ function createHarness(options = {}) {
     replies,
     edits,
     logs,
+    syncCalls,
     existingOverwrites,
     storedAssignment,
     interaction: {
@@ -109,6 +121,13 @@ function createHarness(options = {}) {
       logger: {
         info: (...args) => logs.push(["info", ...args]),
         error: (...args) => logs.push(["error", ...args]),
+      },
+      syncAccusedIdentity: async (input) => {
+        const callIndex = syncCalls.length;
+        syncCalls.push(input);
+        const result = options.syncResults?.[callIndex] ?? { kind: "synced", status: 201 };
+        if (result instanceof Error) throw result;
+        return result;
       },
     },
   };
@@ -150,6 +169,7 @@ for (const roleId of [EQUIPE_DENUNCIAS, RESPONSAVEL_DENUNCIAS]) {
     const harness = createHarness({ executorRoles: [roleId] });
     await execute(harness);
     assert.equal(harness.edits.length, 1);
+    assert.equal(harness.syncCalls.length, 1);
     assert.match(harness.replies[0].content, /Membro adicionado ao ticket/);
   });
 }
@@ -164,6 +184,7 @@ test("autorizacao usa somente os dois cargos de denuncias", async () => {
     const harness = createHarness({ executorRoles: roleIds });
     await execute(harness);
     assert.equal(harness.edits.length, 0);
+    assert.equal(harness.syncCalls.length, 0);
     assert.equal(
       harness.replies[0].content,
       "❌ Você não tem permissão para usar este comando.",
@@ -184,6 +205,7 @@ test("somente assignment persistido de ticket denuncia e aceito", async () => {
     const harness = createHarness({ assignment: invalidAssignment });
     await execute(harness);
     assert.equal(harness.edits.length, 0);
+    assert.equal(harness.syncCalls.length, 0);
     assert.equal(
       harness.replies[0].content,
       "❌ Este comando só pode ser usado em tickets de denúncia.",
@@ -217,7 +239,7 @@ test("membro valido recebe somente o overwrite individual necessario", async () 
   assert.equal(harness.replies[0].flags, MessageFlags.Ephemeral);
 });
 
-test("overwrite individual completo nao e duplicado", async () => {
+test("overwrite individual completo nao e reeditado e bridge idempotente e chamada", async () => {
   const existingOverwrites = new Map([
     [
       TARGET_ID,
@@ -232,15 +254,17 @@ test("overwrite individual completo nao e duplicado", async () => {
       },
     ],
   ]);
-  const harness = createHarness({ existingOverwrites });
+  const harness = createHarness({
+    existingOverwrites,
+    syncResults: [{ kind: "already_synced", status: 200 }],
+  });
 
   await execute(harness);
 
   assert.equal(harness.edits.length, 0);
-  assert.equal(
-    harness.replies[0].content,
-    "ℹ️ Este membro já está adicionado ao ticket.",
-  );
+  assert.equal(harness.syncCalls.length, 1);
+  assert.match(harness.replies[0].content, /já possuía acesso/i);
+  assert.match(harness.replies[0].content, /identidade interna está sincronizada/i);
 });
 
 test("acesso por cargo sem overwrite individual ainda cria registro explicito", async () => {
@@ -278,6 +302,78 @@ test("erro de overwrite gera resposta controlada e log tecnico", async () => {
   );
   assert.equal(harness.replies[0].flags, MessageFlags.Ephemeral);
   assert.equal(harness.logs[0][0], "error");
+  assert.equal(harness.syncCalls.length, 0);
+});
+
+test("sincroniza payload com identidade Discord e reportId oficial do assignment", async () => {
+  const harness = createHarness({ targetDisplayName: "João da Silva" });
+  await execute(harness);
+
+  assert.deepEqual(harness.syncCalls, [{
+    reportId: "report-1",
+    sourceGuildId: GUILD_ID,
+    accusedUserId: TARGET_ID,
+    accusedDisplayName: "João da Silva",
+    addedByStaffId: "executor-1",
+    addedAt: "2026-09-13T12:00:00.000Z",
+  }]);
+  assert.equal(Number.isNaN(Date.parse(harness.syncCalls[0].addedAt)), false);
+});
+
+test("assignment sem reportId mantem acesso e informa sincronizacao incompleta", async () => {
+  const harness = createHarness({ assignment: assignment({ denunciaReportId: null }) });
+  await execute(harness);
+
+  assert.equal(harness.edits.length, 1);
+  assert.equal(harness.syncCalls.length, 0);
+  assert.match(harness.replies[0].content, /acesso ao ticket está correto/i);
+  assert.match(harness.replies[0].content, /sincronização interna ficou incompleta/i);
+  assert.equal(harness.replies[0].flags, MessageFlags.Ephemeral);
+  assert.equal(harness.logs[0][0], "error");
+});
+
+test("falha da bridge nao desfaz acesso e gera feedback controlado", async () => {
+  const harness = createHarness({
+    syncResults: [{ kind: "http_error", status: 500 }],
+  });
+  await execute(harness);
+
+  assert.equal(harness.edits.length, 1);
+  assert.equal(harness.existingOverwrites.has(TARGET_ID), true);
+  assert.equal(harness.syncCalls.length, 1);
+  assert.match(harness.replies[0].content, /acesso ao ticket está correto/i);
+  assert.match(harness.replies[0].content, /sincronização interna falhou/i);
+  assert.equal(harness.replies[0].flags, MessageFlags.Ephemeral);
+});
+
+test("segunda tentativa recupera sincronizacao sem reeditar overwrite", async () => {
+  const harness = createHarness({
+    syncResults: [
+      { kind: "http_error", status: 500 },
+      { kind: "synced", status: 201 },
+    ],
+  });
+
+  await execute(harness);
+  assert.equal(harness.edits.length, 1);
+  assert.equal(harness.syncCalls.length, 1);
+  assert.match(harness.replies[0].content, /sincronização interna falhou/i);
+
+  await execute(harness);
+  assert.equal(harness.edits.length, 1);
+  assert.equal(harness.syncCalls.length, 2);
+  assert.match(harness.replies[1].content, /já possuía acesso/i);
+  assert.match(harness.replies[1].content, /identidade interna está sincronizada/i);
+});
+
+test("erro bruto da bridge nao expoe secret nos logs", async () => {
+  const secret = "segredo-que-nao-pode-vazar";
+  const harness = createHarness({ syncResults: [new Error(`falha com ${secret}`)] });
+  await execute(harness);
+
+  assert.equal(harness.edits.length, 1);
+  assert.equal(JSON.stringify(harness.logs).includes(secret), false);
+  assert.match(harness.replies[0].content, /sincronização interna falhou/i);
 });
 
 test("sucesso gera auditoria estruturada", async () => {

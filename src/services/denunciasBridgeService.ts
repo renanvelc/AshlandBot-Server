@@ -59,6 +59,25 @@ export interface CreatedTicketBridgeInput extends DenunciaBridgeInput {
   ticketType: string;
 }
 
+export interface DenunciaAccusedIdentityPayload {
+  reportId: string;
+  sourceGuildId: string;
+  accusedUserId: string;
+  accusedDisplayName: string;
+  addedByStaffId: string;
+  addedAt: string;
+}
+
+export type DenunciaAccusedIdentityInput = DenunciaAccusedIdentityPayload;
+
+export type DenunciaAccusedIdentityResult =
+  | { kind: "synced"; status: 201 }
+  | { kind: "already_synced"; status: 200 }
+  | { kind: "http_error"; status: number }
+  | { kind: "unavailable" }
+  | { kind: "timeout" }
+  | { kind: "unexpected_failure" };
+
 const defaultLogger: BridgeLogger = console;
 
 function logMetadata(
@@ -94,6 +113,109 @@ function responseCode(body: string): string | undefined {
   }
 
   return undefined;
+}
+
+function accusedEndpoint(baseUrl: string, reportId: string): string | undefined {
+  try {
+    const normalizedBase = baseUrl.replace(/\/+$/u, "");
+    const target = new URL(
+      `${normalizedBase}/internal/denuncias/${encodeURIComponent(reportId)}/accused`,
+    );
+    if (target.protocol !== "http:" && target.protocol !== "https:") {
+      return undefined;
+    }
+    return target.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+export function buildDenunciaAccusedIdentityPayload(
+  input: DenunciaAccusedIdentityInput,
+): DenunciaAccusedIdentityPayload {
+  return {
+    reportId: input.reportId,
+    sourceGuildId: input.sourceGuildId,
+    accusedUserId: input.accusedUserId,
+    accusedDisplayName: input.accusedDisplayName,
+    addedByStaffId: input.addedByStaffId,
+    addedAt: input.addedAt,
+  };
+}
+
+export async function syncDenunciaAccusedIdentity(
+  input: DenunciaAccusedIdentityInput,
+  dependencies: DenunciasBridgeDependencies = {},
+): Promise<DenunciaAccusedIdentityResult> {
+  const logger = dependencies.logger ?? defaultLogger;
+  const bridgeUrl = dependencies.url ?? process.env.DENUNCIAS_BRIDGE_URL;
+  const bridgeSecret = dependencies.secret ?? process.env.DENUNCIAS_BRIDGE_SECRET;
+  const metadata = {
+    reportId: input.reportId,
+    accusedUserId: input.accusedUserId,
+  };
+
+  if (!bridgeUrl || !bridgeSecret) {
+    logger.warn("[DENUNCIAS-BRIDGE] sincronização de denunciado indisponível", metadata);
+    return { kind: "unavailable" };
+  }
+
+  const requestUrl = accusedEndpoint(bridgeUrl, input.reportId);
+  if (!requestUrl) {
+    logger.warn("[DENUNCIAS-BRIDGE] sincronização de denunciado indisponível", metadata);
+    return { kind: "unavailable" };
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    dependencies.timeoutMs ?? DENUNCIAS_BRIDGE_TIMEOUT_MS,
+  );
+
+  try {
+    logger.log("[DENUNCIAS-BRIDGE] sincronizando denunciado", metadata);
+    const response = await (dependencies.fetch ?? fetch)(requestUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Bridge-Secret": bridgeSecret,
+      },
+      body: JSON.stringify(buildDenunciaAccusedIdentityPayload(input)),
+      signal: controller.signal,
+    });
+    const responseMetadata = { ...metadata, status: response.status };
+
+    if (response.status === 201) {
+      logger.log("[DENUNCIAS-BRIDGE] denunciado sincronizado", responseMetadata);
+      return { kind: "synced", status: 201 };
+    }
+
+    if (response.status === 200) {
+      logger.log("[DENUNCIAS-BRIDGE] denunciado já sincronizado", responseMetadata);
+      return { kind: "already_synced", status: 200 };
+    }
+
+    logger.error("[DENUNCIAS-BRIDGE] falha ao sincronizar denunciado", responseMetadata);
+    return { kind: "http_error", status: response.status };
+  } catch (error) {
+    if (
+      controller.signal.aborted ||
+      (error instanceof DOMException && error.name === "AbortError")
+    ) {
+      logger.warn("[DENUNCIAS-BRIDGE] sincronização de denunciado expirou", metadata);
+      return { kind: "timeout" };
+    }
+
+    if (error instanceof TypeError) {
+      logger.warn("[DENUNCIAS-BRIDGE] sincronização de denunciado indisponível", metadata);
+      return { kind: "unavailable" };
+    }
+
+    logger.error("[DENUNCIAS-BRIDGE] falha inesperada ao sincronizar denunciado", metadata);
+    return { kind: "unexpected_failure" };
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export function buildDenunciaBridgePayload(

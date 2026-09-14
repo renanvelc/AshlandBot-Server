@@ -9,6 +9,10 @@ import {
   TextChannel,
 } from "discord.js";
 import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
+import {
+  DenunciaAccusedIdentityResult,
+  syncDenunciaAccusedIdentity,
+} from "../services/denunciasBridgeService.js";
 
 export const DENUNCIA_PARTICIPANT_MANAGER_ROLE_IDS = [
   "1542750669520244836",
@@ -25,6 +29,7 @@ interface AddDenunciadoDependencies {
   assignmentStore?: Pick<typeof serviceAssignmentStore, "getByChannelId">;
   now?: () => Date;
   logger?: Pick<Console, "info" | "error">;
+  syncAccusedIdentity?: typeof syncDenunciaAccusedIdentity;
 }
 
 export function canAddDenunciado(member: Pick<GuildMember, "roles">): boolean {
@@ -39,6 +44,10 @@ function hasExplicitParticipantAccess(channel: TextChannel, memberId: string): b
     overwrite?.type === OverwriteType.Member &&
     PARTICIPANT_PERMISSIONS.every((permission) => overwrite.allow.has(permission)),
   );
+}
+
+function accusedIdentityWasSynced(result: DenunciaAccusedIdentityResult): boolean {
+  return result.kind === "synced" || result.kind === "already_synced";
 }
 
 export const adicionarDenunciadoCommand = {
@@ -111,58 +120,103 @@ export const adicionarDenunciadoCommand = {
     }
 
     const channel = interaction.channel;
-    if (hasExplicitParticipantAccess(channel, targetMember.id)) {
-      await interaction.reply({
-        content: "ℹ️ Este membro já está adicionado ao ticket.",
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
+    const logger = dependencies.logger ?? console;
+    const alreadyHadAccess = hasExplicitParticipantAccess(channel, targetMember.id);
+
+    if (!alreadyHadAccess) {
+      try {
+        await channel.permissionOverwrites.edit(
+          targetMember.id,
+          {
+            ViewChannel: true,
+            SendMessages: true,
+            ReadMessageHistory: true,
+          },
+          {
+            reason:
+              `Denunciado adicionado por ${interaction.user.tag} ` +
+              `(${interaction.user.id})`,
+          },
+        );
+      } catch (error) {
+        logger.error(
+          "[ADICIONAR-DENUNCIADO] Falha ao aplicar overwrite individual.",
+          {
+            channelId: channel.id,
+            reportId: assignment.denunciaReportId,
+            targetMemberId: targetMember.id,
+            staffUserId: interaction.user.id,
+            error,
+          },
+        );
+        await interaction.reply({
+          content: "❌ Não foi possível adicionar o membro ao ticket.",
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
     }
 
-    try {
-      await channel.permissionOverwrites.edit(
-        targetMember.id,
-        {
-          ViewChannel: true,
-          SendMessages: true,
-          ReadMessageHistory: true,
-        },
-        {
-          reason:
-            `Denunciado adicionado por ${interaction.user.tag} ` +
-            `(${interaction.user.id})`,
-        },
-      );
-    } catch (error) {
-      (dependencies.logger ?? console).error(
-        "[ADICIONAR-DENUNCIADO] Falha ao aplicar overwrite individual.",
-        {
-          channelId: channel.id,
-          reportId: assignment.denunciaReportId,
-          targetMemberId: targetMember.id,
-          staffUserId: interaction.user.id,
-          error,
-        },
-      );
-      await interaction.reply({
-        content: "❌ Não foi possível adicionar o membro ao ticket.",
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-
-    (dependencies.logger ?? console).info("[ADICIONAR-DENUNCIADO]", {
+    const addedAt = (dependencies.now ?? (() => new Date()))().toISOString();
+    const auditMetadata = {
       channelId: channel.id,
       reportId: assignment.denunciaReportId,
       targetMemberId: targetMember.id,
       staffUserId: interaction.user.id,
-      timestamp: (dependencies.now ?? (() => new Date()))().toISOString(),
-    });
+      timestamp: addedAt,
+    };
+
+    if (!assignment.denunciaReportId) {
+      logger.error(
+        "[ADICIONAR-DENUNCIADO] Acesso concedido, mas a denúncia não possui reportId persistido.",
+        auditMetadata,
+      );
+      await interaction.reply({
+        content:
+          "⚠️ O acesso ao ticket está correto, mas a sincronização interna ficou incompleta.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    let syncResult: DenunciaAccusedIdentityResult;
+    try {
+      syncResult = await (dependencies.syncAccusedIdentity ?? syncDenunciaAccusedIdentity)({
+        reportId: assignment.denunciaReportId,
+        sourceGuildId: assignment.guildId,
+        accusedUserId: targetMember.id,
+        accusedDisplayName: targetMember.displayName,
+        addedByStaffId: interaction.user.id,
+        addedAt,
+      });
+    } catch {
+      syncResult = { kind: "unexpected_failure" };
+    }
+
+    if (!accusedIdentityWasSynced(syncResult)) {
+      logger.error(
+        "[ADICIONAR-DENUNCIADO] Acesso concedido, mas a sincronização interna falhou.",
+        {
+          ...auditMetadata,
+          syncResult: syncResult.kind,
+          ...("status" in syncResult ? { status: syncResult.status } : {}),
+        },
+      );
+      await interaction.reply({
+        content:
+          "⚠️ O acesso ao ticket está correto, mas a sincronização interna falhou.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    logger.info("[ADICIONAR-DENUNCIADO]", auditMetadata);
 
     await interaction.reply({
-      content:
-        "✅ Membro adicionado ao ticket.\n" +
-        `<@${targetMember.id}> agora pode visualizar e conversar neste canal.`,
+      content: alreadyHadAccess
+        ? "ℹ️ Este membro já possuía acesso ao ticket e sua identidade interna está sincronizada."
+        : "✅ Membro adicionado ao ticket.\n" +
+          `<@${targetMember.id}> agora pode visualizar e conversar neste canal.`,
       flags: MessageFlags.Ephemeral,
     });
   },
