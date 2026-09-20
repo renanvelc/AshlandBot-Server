@@ -1,12 +1,11 @@
 import {
   ChatInputCommandInteraction,
-  EmbedBuilder,
   GuildMember,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import { createTicketTypeMenuRow } from "./setupTicket.js";
 import { canManageTickets } from "../utils/staff.js";
+import { buildTicketPanelMessage } from "../utils/ticketPanelView.js";
 
 export const sendTicketCommand = {
   data: new SlashCommandBuilder()
@@ -38,26 +37,8 @@ export const sendTicketCommand = {
       return;
     }
 
-    const embed = new EmbedBuilder()
-      .setTitle("Central de Atendimento")
-      .setDescription(
-        "Precisa de ajuda ou deseja entrar em contato com a equipe responsável?\n\n" +
-        "Utilize nosso sistema de atendimento para entrar em contato com a Staff de forma organizada e privada.\n\n" +
-        "## Antes de abrir um atendimento\n" +
-        "• Verifique as regras e informações disponíveis no servidor.\n" +
-        "• Abra um ticket apenas quando realmente precisar de atendimento da Staff.\n" +
-        "• Evite abrir múltiplos tickets para o mesmo assunto.\n" +
-        "• Explique sua situação de forma clara e objetiva.\n" +
-        "• Mantenha o respeito durante todo o atendimento.\n\n" +
-
-        "Selecione uma opção abaixo para iniciar seu atendimento."
-      )
-      .setColor(0x8B0000)
-      .setFooter({ text: "Ashland Roleplay • Central de Atendimento" })
-      .setTimestamp();
-
     try {
-      await channel.send({ embeds: [embed], components: [createTicketTypeMenuRow()] });
+      await channel.send(buildTicketPanelMessage());
       await interaction.reply({ content: `✅ Central de Atendimento enviada com sucesso em ${channel}.`, ephemeral: true });
     } catch (error) {
       console.error("Não foi possível enviar a Central de Atendimento:", error);
