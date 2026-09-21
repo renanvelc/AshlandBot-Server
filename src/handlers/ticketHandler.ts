@@ -3,6 +3,7 @@ import {
   ChannelType,
   EmbedBuilder,
   GuildMember,
+  Message,
 } from "discord.js";
 import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
 import { denunciaEvidenceStore } from "../data/denunciaEvidenceStore.js";
@@ -20,6 +21,10 @@ import {
   buildServiceStateFields,
 } from "./serviceAssignmentHandler.js";
 import { buildDenunciaEvidenceCollectionMessage } from "./denunciaEvidenceHandler.js";
+import {
+  buildTicketServiceMessage,
+  isCommonTicketType,
+} from "../utils/ticketServiceView.js";
 
 interface TicketData {
   name?: string;
@@ -204,6 +209,19 @@ const categoryId = categoryIds[type];
  * de acordo com o tipo do atendimento.
  */
 
+let initialMessage: Message;
+
+if (isCommonTicketType(type)) {
+  initialMessage = await ticketChannel.send(
+    buildTicketServiceMessage({
+      type,
+      requesterMention: `${member}`,
+      ticketData: data,
+      assignedStaffId: null,
+      assignedRoleId: initialAssignedRoleId,
+    }),
+  );
+} else {
 let ticketEmbed: EmbedBuilder;
 
 if (type === "suporte") {
@@ -498,10 +516,11 @@ ticketEmbed.addFields(
   ...buildServiceStateFields(null, initialAssignedRoleId),
 );
 
-const initialMessage = await ticketChannel.send({
+initialMessage = await ticketChannel.send({
   embeds: [splitLongEmbedFields(ticketEmbed)],
   components: [buildServiceActionRow("ticket", false)],
 });
+}
 
 serviceAssignmentStore.registerService({
   channelId: ticketChannel.id,

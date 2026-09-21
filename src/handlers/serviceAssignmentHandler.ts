@@ -7,6 +7,7 @@ import {
   ChannelType,
   EmbedBuilder,
   Message,
+  MessageEditOptions,
   MessageFlags,
   PermissionFlagsBits,
   StringSelectMenuBuilder,
@@ -20,12 +21,15 @@ import {
 } from "../data/serviceAssignmentStore.js";
 import { canManageTickets } from "../utils/staff.js";
 import { buildDenunciaStatusField } from "../utils/denunciaStatusPresentation.js";
+import {
+  isCommonTicketType,
+  rebuildTicketServiceMessage,
+  TICKET_SERVICE_BUTTON_IDS,
+} from "../utils/ticketServiceView.js";
 
 const buttonIds: Record<ServiceKind, { claim: string; route: string; close: string }> = {
   ticket: {
-    claim: "ticket_claim",
-    route: "ticket_transfer",
-    close: "ticket_close",
+    ...TICKET_SERVICE_BUTTON_IDS,
   },
   proposal: {
     claim: "proposta_claim",
@@ -291,6 +295,50 @@ export function buildServiceActionRow(
     routeButton,
     closeButton,
   );
+}
+
+export function usesTicketServiceV2(assignment: ServiceAssignment): boolean {
+  return assignment.serviceKind === "ticket" && isCommonTicketType(assignment.ticketType);
+}
+
+export function buildServiceMessageUpdate(
+  message: Message,
+  assignment: ServiceAssignment,
+  serviceKind: ServiceKind,
+): MessageEditOptions {
+  if (usesTicketServiceV2(assignment)) {
+    return rebuildTicketServiceMessage(message, {
+      assignedStaffId: assignment.assignedStaffId,
+      assignedRoleId: assignment.assignedRoleId,
+    });
+  }
+
+  return {
+    embeds: buildServiceStateEmbeds(message, assignment),
+    components: [
+      buildServiceActionRow(
+        serviceKind,
+        assignment.assignedStaffId !== null,
+      ),
+    ],
+  };
+}
+
+export async function updateServiceMainMessage(
+  message: Message,
+  assignment: ServiceAssignment,
+  serviceKind: ServiceKind,
+): Promise<void> {
+  const update = buildServiceMessageUpdate(message, assignment, serviceKind);
+
+  if (
+    usesTicketServiceV2(assignment) &&
+    !message.flags.has(MessageFlags.IsComponentsV2)
+  ) {
+    await message.edit({ content: null, embeds: [], components: [] });
+  }
+
+  await message.edit(update);
 }
 
 export function buildAssignedChannelName(
@@ -722,15 +770,11 @@ async function claimService(
       throw new Error("Atendimento não encontrado ao atualizar a mensagem principal.");
     }
 
-    await interaction.message.edit({
-      embeds: buildServiceStateEmbeds(interaction.message, currentAssignment),
-      components: [
-        buildServiceActionRow(
-          serviceKind,
-          currentAssignment.assignedStaffId !== null,
-        ),
-      ],
-    });
+    await updateServiceMainMessage(
+      interaction.message,
+      currentAssignment,
+      serviceKind,
+    );
   } catch (error) {
     visualErrors.push("atualizar os botões");
     console.error(`[Atendimento:${channel.id}] Falha ao atualizar botões após assumir:`, error);
@@ -1095,15 +1139,11 @@ export async function handleServiceAreaSelect(
       throw new Error("Atendimento não encontrado ao atualizar a mensagem principal.");
     }
 
-    await mainMessage.edit({
-      embeds: buildServiceStateEmbeds(mainMessage, currentAssignment),
-      components: [
-        buildServiceActionRow(
-          selectData.serviceKind,
-          currentAssignment.assignedStaffId !== null,
-        ),
-      ],
-    });
+    await updateServiceMainMessage(
+      mainMessage,
+      currentAssignment,
+      selectData.serviceKind,
+    );
   } catch (error) {
     visualErrors.push("reativar o botão Assumir");
     console.error(`[Atendimento:${channel.id}] Falha ao atualizar botões após encaminhamento:`, error);

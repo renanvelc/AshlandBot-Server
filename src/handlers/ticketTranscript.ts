@@ -3,9 +3,74 @@ import {
   TextChannel,
   Message,
   Collection,
+  ComponentType,
 } from "discord.js";
 
 import { allowlistStore } from "../data/allowlistStore.js";
+
+function componentData(component: unknown): Record<string, unknown> | undefined {
+  if (!component || typeof component !== "object") {
+    return undefined;
+  }
+
+  const serializable = component as { toJSON?: () => unknown };
+  const data = typeof serializable.toJSON === "function"
+    ? serializable.toJSON()
+    : component;
+
+  return data && typeof data === "object"
+    ? data as Record<string, unknown>
+    : undefined;
+}
+
+export function extractTextDisplayContent(components: readonly unknown[]): string[] {
+  const content: string[] = [];
+
+  const visit = (component: unknown): void => {
+    const data = componentData(component);
+    if (!data) {
+      return;
+    }
+
+    if (data.type === ComponentType.TextDisplay && typeof data.content === "string") {
+      content.push(data.content);
+    }
+
+    if (Array.isArray(data.components)) {
+      data.components.forEach(visit);
+    }
+  };
+
+  components.forEach(visit);
+  return content;
+}
+
+interface TranscriptEmbed {
+  title?: string | null;
+  description?: string | null;
+  url?: string | null;
+}
+
+export function serializeTranscriptEmbeds(embeds: readonly TranscriptEmbed[]): string {
+  if (embeds.length === 0) {
+    return "";
+  }
+
+  let output = "\nEmbeds:\n";
+  for (const embed of embeds) {
+    if (embed.title) {
+      output += `Título: ${embed.title}\n`;
+    }
+    if (embed.description) {
+      output += `Descrição: ${embed.description}\n`;
+    }
+    if (embed.url) {
+      output += `URL: ${embed.url}\n`;
+    }
+  }
+
+  return output;
+}
 
 export async function generateTicketTranscript(
   ticketChannel: TextChannel
@@ -112,11 +177,15 @@ while (true) {
     // CONTEÚDO
     // ------------------------------------------
 
+    const componentText = extractTextDisplayContent(message.components);
+
     if (
       message.content &&
       message.content.trim() !== ""
     ) {
       transcript += `${message.content}\n`;
+    } else if (componentText.length > 0) {
+      transcript += `${componentText.join("\n\n")}\n`;
     } else {
       transcript += "[Mensagem sem texto]\n";
     }
@@ -143,28 +212,7 @@ while (true) {
     // EMBEDS
     // ------------------------------------------
 
-    if (message.embeds.length > 0) {
-
-      transcript += "\nEmbeds:\n";
-
-      for (const embed of message.embeds) {
-
-        if (embed.title) {
-          transcript +=
-            `Título: ${embed.title}\n`;
-        }
-
-        if (embed.description) {
-          transcript +=
-            `Descrição: ${embed.description}\n`;
-        }
-
-        if (embed.url) {
-          transcript +=
-            `URL: ${embed.url}\n`;
-        }
-      }
-    }
+    transcript += serializeTranscriptEmbeds(message.embeds);
 
     transcript += "\n";
   }
