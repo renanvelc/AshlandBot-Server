@@ -11,6 +11,7 @@ import { serviceAssignmentStore } from "../dist/data/serviceAssignmentStore.js";
 import {
   buildServiceMessageUpdate,
   updateServiceMainMessage,
+  usesServiceComponentsV2,
   usesTicketServiceV2,
 } from "../dist/handlers/serviceAssignmentHandler.js";
 import {
@@ -257,7 +258,7 @@ test("conversão V1 limpa o legado antes do payload V2 sem perder os dados", asy
   assert.match(text, new RegExp(`<@${STAFF}>`));
 });
 
-test("editor mantém denúncia e proposta no payload V1 de embeds", () => {
+test("editor mantém denúncia V1 e separa proposta V2", () => {
   const message = {
     components: [],
     embeds: [new EmbedBuilder()
@@ -279,8 +280,23 @@ test("editor mantém denúncia e proposta no payload V1 de embeds", () => {
 
   assert.equal(usesTicketServiceV2(denuncia), false);
   assert.equal(usesTicketServiceV2(proposal), false);
+  assert.equal(usesServiceComponentsV2(denuncia), false);
+  assert.equal(usesServiceComponentsV2(proposal), true);
   assert.ok(buildServiceMessageUpdate(message, denuncia, "ticket").embeds);
-  assert.ok(buildServiceMessageUpdate(message, proposal, "proposal").embeds);
+  assert.equal(
+    buildServiceMessageUpdate({
+      content: `<@${REQUESTER}>`,
+      components: [],
+      embeds: [new EmbedBuilder()
+        .setTitle("Nova Proposta")
+        .addFields(
+          { name: "Nome do responsável", value: "Empresa" },
+          { name: "Descrição da proposta", value: "Descrição" },
+          { name: "Status", value: "Em análise" },
+        )],
+    }, proposal, "proposal").flags,
+    MessageFlags.IsComponentsV2,
+  );
 });
 
 test("estado persistido suporta encaminhar e assumir novamente mantendo área", () => {
@@ -334,5 +350,6 @@ test("criação e atualização mantêm separação explícita e usam mainMessag
   assert.match(ticketSource, /else if \(type === "denuncia"\)/);
   assert.match(assignmentSource, /channel\.messages\.fetch\(routeOutcome\.mainMessageId\)/);
   assert.match(assignmentSource, /buildServiceStateEmbeds\(message, assignment\)/);
-  assert.match(proposalSource, /new EmbedBuilder\(\)/);
+  assert.match(proposalSource, /buildPropostaServiceMessage\(/);
+  assert.doesNotMatch(proposalSource, /new EmbedBuilder\(\)/);
 });

@@ -2,7 +2,6 @@ import {
   ActionRowBuilder,
   ButtonInteraction,
   ChannelType,
-  EmbedBuilder,
   GuildMember,
   ModalBuilder,
   ModalSubmitInteraction,
@@ -12,16 +11,12 @@ import {
 } from "discord.js";
 import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
 import { requestCloseTicket } from "./closeTicket.js";
-import { splitLongEmbedFields } from "../utils/discordEmbed.js";
 import {
   buildTicketPermissionOverwrites,
   getTicketVisibilityRoleIds,
   parseGlobalTicketRoleIds,
 } from "../utils/ticketVisibility.js";
-import {
-  buildServiceActionRow,
-  buildServiceStateFields,
-} from "./serviceAssignmentHandler.js";
+import { buildPropostaServiceMessage } from "../utils/propostaServiceView.js";
 
 function sanitizeChannelName(value: string): string {
   const sanitized = value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -121,22 +116,13 @@ export async function handlePropostaModal(interaction: ModalSubmitInteraction) {
       permissionOverwrites,
     });
 
-    const proposalEmbed = new EmbedBuilder()
-      .setTitle("Nova Proposta")
-      .addFields(
-        { name: "Nome do responsável", value: responsibleName, inline: false },
-        { name: "Descrição da proposta", value: description, inline: false },
-        { name: "Status", value: "Em análise", inline: false },
-      )
-      .setColor(0x8B0000)
-      .setFooter({ text: "Ashland Roleplay • Todos os direitos reservados" })
-      .setTimestamp()
-      .addFields(...buildServiceStateFields(null, null));
-    const initialMessage = await channel.send({
-      content: `${member}`,
-      embeds: [splitLongEmbedFields(proposalEmbed)],
-      components: [buildServiceActionRow("proposal", false)],
-    });
+    const initialMessage = await channel.send(buildPropostaServiceMessage({
+      requesterId: member.id,
+      responsibleName,
+      description,
+      assignedStaffId: null,
+      assignedRoleId: null,
+    }));
 
     serviceAssignmentStore.registerService({
       channelId: channel.id,

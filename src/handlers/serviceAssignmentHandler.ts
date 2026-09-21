@@ -26,15 +26,17 @@ import {
   rebuildTicketServiceMessage,
   TICKET_SERVICE_BUTTON_IDS,
 } from "../utils/ticketServiceView.js";
+import {
+  PROPOSTA_SERVICE_BUTTON_IDS,
+  rebuildPropostaServiceMessage,
+} from "../utils/propostaServiceView.js";
 
 const buttonIds: Record<ServiceKind, { claim: string; route: string; close: string }> = {
   ticket: {
     ...TICKET_SERVICE_BUTTON_IDS,
   },
   proposal: {
-    claim: "proposta_claim",
-    route: "proposta_transfer",
-    close: "proposta_close",
+    ...PROPOSTA_SERVICE_BUTTON_IDS,
   },
 };
 
@@ -301,6 +303,10 @@ export function usesTicketServiceV2(assignment: ServiceAssignment): boolean {
   return assignment.serviceKind === "ticket" && isCommonTicketType(assignment.ticketType);
 }
 
+export function usesServiceComponentsV2(assignment: ServiceAssignment): boolean {
+  return usesTicketServiceV2(assignment) || assignment.serviceKind === "proposal";
+}
+
 export function buildServiceMessageUpdate(
   message: Message,
   assignment: ServiceAssignment,
@@ -308,6 +314,13 @@ export function buildServiceMessageUpdate(
 ): MessageEditOptions {
   if (usesTicketServiceV2(assignment)) {
     return rebuildTicketServiceMessage(message, {
+      assignedStaffId: assignment.assignedStaffId,
+      assignedRoleId: assignment.assignedRoleId,
+    });
+  }
+
+  if (assignment.serviceKind === "proposal") {
+    return rebuildPropostaServiceMessage(message, {
       assignedStaffId: assignment.assignedStaffId,
       assignedRoleId: assignment.assignedRoleId,
     });
@@ -332,7 +345,7 @@ export async function updateServiceMainMessage(
   const update = buildServiceMessageUpdate(message, assignment, serviceKind);
 
   if (
-    usesTicketServiceV2(assignment) &&
+    usesServiceComponentsV2(assignment) &&
     !message.flags.has(MessageFlags.IsComponentsV2)
   ) {
     await message.edit({ content: null, embeds: [], components: [] });
