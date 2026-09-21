@@ -10,13 +10,14 @@ import {
   TextInputStyle,
   ChannelType,
   GuildMember,
+  Message,
+  MessageFlags,
   TextChannel,
 } from "discord.js";
 
 import { startAllowlistQuestionnaire } from "./allowlistQuiz.js";
 import { allowlistStore } from "../data/allowlistStore.js";
 import { requestCloseAllowlist } from "./closeTicket.js";
-import { splitLongEmbedFields } from "../utils/discordEmbed.js";
 import { hasConfiguredStaffRole } from "../utils/staff.js";
 import {
   buildAllowlistPermissionOverwrites,
@@ -27,8 +28,24 @@ import {
   cleanupAllowlistInProgressRole,
   tryEnsureAllowlistInProgressRole,
 } from "../utils/allowlistRoles.js";
+import { buildAllowlistServiceMessage } from "../utils/allowlistServiceView.js";
+import {
+  AllowlistReviewMessage,
+  buildAllowlistReviewMessage,
+} from "../utils/allowlistReviewView.js";
 
 const MIN_HISTORY_CHARACTERS = 500;
+
+export async function editAllowlistReviewMainMessage(
+  message: Message,
+  update: AllowlistReviewMessage,
+): Promise<void> {
+  if (!message.flags.has(MessageFlags.IsComponentsV2)) {
+    await message.edit({ content: null, embeds: [], components: [] });
+  }
+
+  await message.edit(update);
+}
 
 // ============================================================
 // DADOS TEMPORÁRIOS DAS RECUSAS
@@ -1070,143 +1087,15 @@ console.log("========================================");
 
 
   // ==========================================================
-  // BOTÃO QUESTIONÁRIO
-  // ==========================================================
-
-  const questionnaireButton =
-    new ButtonBuilder()
-      .setCustomId(
-        "allowlist_questionnaire_start"
-      )
-      .setLabel("Iniciar Questionário")
-      .setEmoji("📝")
-      .setStyle(ButtonStyle.Success);
-
-
-  const questionnaireRow =
-    new ActionRowBuilder<ButtonBuilder>()
-      .addComponents(
-        questionnaireButton
-      );
-
-
-  // ==========================================================
-  // BOTÃO FECHAR
-  // ==========================================================
-
-  const closeButton =
-    new ButtonBuilder()
-      .setCustomId(
-        "allowlist_ticket_close"
-      )
-      .setLabel("Fechar Ticket")
-      .setEmoji("🔒")
-      .setStyle(ButtonStyle.Danger);
-
-
-  const closeRow =
-    new ActionRowBuilder<ButtonBuilder>()
-      .addComponents(
-        closeButton
-      );
-
-
-  // ==========================================================
-  // EMBED DO TICKET
-  // ==========================================================
-
-  const ticketEmbed =
-    new EmbedBuilder()
-      .setTitle("Solicitação de Allowlist")
-      .setDescription(
-        `Sua solicitação foi registrada com sucesso, ${member}.\n\n` +
-        `Confira abaixo os dados enviados.`
-      )
-      .addFields(
-
-        {
-          name: "Usuário",
-          value: `${member}`,
-          inline: true,
-        },
-
-        {
-          name: "Nome do personagem",
-          value: characterName,
-          inline: true,
-        },
-
-        {
-          name: "Idade do personagem",
-          value: age,
-          inline: true,
-        },
-
-        {
-          name: "História do personagem",
-          value: history,
-          inline: false,
-        }
-
-      )
-      .setColor(0x8B0000)
-      .setFooter({
-        text: "Ashland Roleplay • Todos os direitos reservados",
-      })
-      .setTimestamp();
-
-
-  // ==========================================================
-  // PRÓXIMA ETAPA
-  // ==========================================================
-
-  const nextStepEmbed =
-    new EmbedBuilder()
-      .setDescription(
-
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n" +
-
-        "**__PRÓXIMA ETAPA — QUESTIONÁRIO__**\n\n" +
-
-        "Sua solicitação foi registrada.\n\n" +
-
-        "Antes de iniciar o questionário, certifique-se " +
-        "de estar preparado para responder às perguntas " +
-        "dentro do tempo determinado.\n\n" +
-
-        "⏱️ Cada pergunta possui um limite de tempo próprio.\n\n" +
-
-        "❗ Caso o tempo se esgote, a pergunta será encerrada " +
-        "e o questionário seguirá para a próxima.\n\n" +
-
-        "Clique em **Iniciar Questionário** quando estiver pronto.\n\n" +
-
-        "🔒 O ticket poderá ser fechado pela equipe após " +
-        "a conclusão da análise."
-
-      )
-      .setColor(0x8B0000);
-
-
-  // ==========================================================
   // ENVIAR NO TICKET
   // ==========================================================
 
-  await ticketChannel.send({
-
-    content: `${member}`,
-
-    embeds: [
-      splitLongEmbedFields(ticketEmbed),
-      nextStepEmbed,
-    ],
-
-    components: [
-      questionnaireRow,
-      closeRow,
-    ],
-
-  });
+  await ticketChannel.send(buildAllowlistServiceMessage({
+    candidateUserId: member.id,
+    characterName,
+    characterAge: age,
+    characterHistory: history,
+  }));
 
 
   // ==========================================================
@@ -1561,123 +1450,17 @@ const messageId = rejectionData.reviewMessageId;
   }
 
 
-  // ==========================================================
-  // PEGAR EMBED ORIGINAL
-  // ==========================================================
-
-  const originalEmbed =
-    reviewMessage.embeds[0];
-
-
-  if (!originalEmbed) {
-
-    await interaction.editReply({
-
-      content:
-        dmSent
-          ? "⚠️ A candidatura foi recusada e a DM foi enviada, mas a mensagem original não possui um embed."
-          : "⚠️ A candidatura foi recusada, mas a mensagem original não possui um embed.",
-
-    });
-
-    return;
-  }
-
-
-  // ==========================================================
-  // CRIAR EMBED ATUALIZADO
-  // ==========================================================
-
-  const reviewEmbed =
-    EmbedBuilder.from(
-      originalEmbed
-    );
-
-
-  const fields =
-    reviewEmbed.data.fields ?? [];
-
-
-  const statusIndex =
-    fields.findIndex(
-      field =>
-        field.name === "🟡 Status" ||
-        field.name === "🟢 Status" ||
-        field.name === "🔴 Status"
-    );
-
-
-  const statusField = {
-
-    name: "🔴 Status",
-
-    value:
-      `Allowlist recusada por ${member.user}.\n\n` +
-      `**Motivo:** ${reason}`,
-
-    inline: false,
-
-  };
-
-
-  if (statusIndex !== -1) {
-
-    reviewEmbed.spliceFields(
-      statusIndex,
-      1,
-      statusField
-    );
-
-  } else {
-
-    reviewEmbed.addFields(
-      statusField
-    );
-
-  }
-
-
-  // ==========================================================
-  // COR
-  // ==========================================================
-
-  reviewEmbed.setColor(
-    0xED4245
-  );
-
-
-  // ==========================================================
-  // BOTÕES DESATIVADOS
-  // ==========================================================
-
-  const disabledApprove =
-    new ButtonBuilder()
-      .setCustomId(
-        `allowlist_approve_${userId}_${ticketChannelId}`
-      )
-      .setLabel("Allowlist Aprovada")
-      .setEmoji("✅")
-      .setStyle(ButtonStyle.Success)
-      .setDisabled(true);
-
-
-  const disabledReject =
-    new ButtonBuilder()
-      .setCustomId(
-        `allowlist_reject_${userId}_${ticketChannelId}`
-      )
-      .setLabel("Allowlist Recusada")
-      .setEmoji("❌")
-      .setStyle(ButtonStyle.Danger)
-      .setDisabled(true);
-
-
-  const row =
-    new ActionRowBuilder<ButtonBuilder>()
-      .addComponents(
-        disabledApprove,
-        disabledReject
-      );
+  const reviewUpdate = buildAllowlistReviewMessage({
+    userId: rejectionData.userId,
+    ticketChannelId,
+    characterName: rejectionData.characterName,
+    characterAge: rejectionData.characterAge,
+    characterHistory: rejectionData.characterHistory,
+    answers: allowlistStore.getAnswers(ticketChannelId),
+    status: "rejected",
+    reviewedByUserId: member.id,
+    rejectionReason: reason,
+  });
 
 
   // ==========================================================
@@ -1685,18 +1468,7 @@ const messageId = rejectionData.reviewMessageId;
   // ==========================================================
 
   try {
-
-    await reviewMessage.edit({
-
-      embeds: [
-        reviewEmbed,
-      ],
-
-      components: [
-        row,
-      ],
-
-    });
+    await editAllowlistReviewMainMessage(reviewMessage, reviewUpdate);
 
   } catch (error) {
 
@@ -1782,140 +1554,29 @@ async function updateAllowlistReviewMessage(
   userId: string,
   ticketChannelId: string
 ) {
+  const application = allowlistStore.get(ticketChannelId);
 
-  const originalEmbed =
-    interaction.message.embeds[0];
-
-
-  if (!originalEmbed) {
-
+  if (!application || application.userId !== userId) {
     await interaction.reply({
-      content:
-        "❌ Não foi possível encontrar os dados da candidatura.",
+      content: "❌ Não foi possível encontrar os dados da candidatura.",
       ephemeral: true,
     });
-
     return;
   }
 
-
-  // ==========================================================
-  // COPIAR EMBED
-  // ==========================================================
-
-  const reviewEmbed =
-    EmbedBuilder.from(
-      originalEmbed
-    );
-
-
-  const fields =
-    reviewEmbed.data.fields ?? [];
-
-
-  const statusIndex =
-    fields.findIndex(
-      field =>
-        field.name === "🟡 Status" ||
-        field.name === "🟢 Status" ||
-        field.name === "🔴 Status"
-    );
-
-
-  const statusField = {
-
-    name:
-      isApproval
-        ? "🟢 Status"
-        : "🔴 Status",
-
-    value:
-      isApproval
-        ? `Allowlist aprovada por ${interaction.user}.`
-        : `Allowlist recusada por ${interaction.user}.`,
-
-    inline: false,
-
-  };
-
-
-  if (statusIndex !== -1) {
-
-    reviewEmbed.spliceFields(
-      statusIndex,
-      1,
-      statusField
-    );
-
-  } else {
-
-    reviewEmbed.addFields(
-      statusField
-    );
-
-  }
-
-
-  // ==========================================================
-  // COR
-  // ==========================================================
-
-  reviewEmbed.setColor(
-    isApproval
-      ? 0x57F287
-      : 0xED4245
-  );
-
-
-  // ==========================================================
-  // BOTÕES DESATIVADOS
-  // ==========================================================
-
-  const disabledApprove =
-    new ButtonBuilder()
-      .setCustomId(
-        `allowlist_approve_${userId}_${ticketChannelId}`
-      )
-      .setLabel("Allowlist Aprovada")
-      .setEmoji("✅")
-      .setStyle(ButtonStyle.Success)
-      .setDisabled(true);
-
-
-  const disabledReject =
-    new ButtonBuilder()
-      .setCustomId(
-        `allowlist_reject_${userId}_${ticketChannelId}`
-      )
-      .setLabel("Allowlist Recusada")
-      .setEmoji("❌")
-      .setStyle(ButtonStyle.Danger)
-      .setDisabled(true);
-
-
-  const row =
-    new ActionRowBuilder<ButtonBuilder>()
-      .addComponents(
-        disabledApprove,
-        disabledReject
-      );
-
-
-  // ==========================================================
-  // ATUALIZAR
-  // ==========================================================
-
-  await interaction.update({
-
-    embeds: [
-      reviewEmbed,
-    ],
-
-    components: [
-      row,
-    ],
-
+  const reviewUpdate = buildAllowlistReviewMessage({
+    userId: application.userId,
+    ticketChannelId,
+    characterName: application.characterName,
+    characterAge: application.characterAge,
+    characterHistory: application.characterHistory,
+    answers: allowlistStore.getAnswers(ticketChannelId),
+    status: isApproval ? "approved" : "rejected",
+    reviewedByUserId: interaction.user.id,
   });
+
+  await interaction.deferUpdate();
+  await editAllowlistReviewMainMessage(interaction.message, reviewUpdate);
 
 
   console.log(
