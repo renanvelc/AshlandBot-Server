@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,17 +12,23 @@ import {
   collectEvidenceForMessage,
   extractHttpUrls,
   finalizeEvidenceForInteraction,
+  handleDenunciaEvidenceFinalizeButton,
   handleDenunciaEvidenceMessage,
   isDenunciaEvidenceFinalizeCustomId,
   isSupportedImageAttachment,
   isVideoAttachment,
 } from "../dist/handlers/denunciaEvidenceHandler.js";
+import { ComponentType, MessageFlags } from "discord.js";
+import { buildDenunciaEvidenceCollectionMessage } from "../dist/utils/denunciaEvidenceView.js";
 
 const context = {
   reportId: "report-1",
   ticketChannelId: "channel-1",
   guildId: "guild-1",
   authorId: "author-1",
+  involved: "123 / Jogador",
+  approximateDate: "10/09/2026 por volta das 22h",
+  description: "Descrição clara do ocorrido",
 };
 
 function assignment(overrides = {}) {
@@ -88,12 +95,188 @@ function addLink(store, overrides = {}) {
   }]);
 }
 
+function finalizeInteraction({
+  userId = context.authorId,
+  legacy = false,
+  updateError,
+} = {}) {
+  const replies = [];
+  const updates = [];
+  const collecting = buildDenunciaEvidenceCollectionMessage(context.reportId);
+  const message = legacy
+    ? {
+        id: "collection-1",
+        content: null,
+        embeds: [{ title: "Envio de provas" }],
+        components: [{
+          type: ComponentType.ActionRow,
+          components: [{
+            type: ComponentType.Button,
+            custom_id: `denuncia_evidence:finalize:${context.reportId}`,
+          }],
+        }],
+      }
+    : {
+        id: "collection-1",
+        content: null,
+        embeds: [],
+        components: collecting.components,
+        flags: { has: (flag) => flag === MessageFlags.IsComponentsV2 },
+      };
+  const interaction = {
+    customId: `denuncia_evidence:finalize:${context.reportId}`,
+    guildId: context.guildId,
+    channelId: context.ticketChannelId,
+    user: { id: userId },
+    message,
+    async reply(payload) { replies.push(payload); },
+    async update(payload) {
+      updates.push(payload);
+      if (updateError) throw updateError;
+    },
+  };
+  return { interaction, message, replies, updates };
+}
+
+function evidencePanelText(payload) {
+  return payload.components[0].toJSON().components
+    .filter(({ type }) => type === ComponentType.TextDisplay)
+    .map(({ content }) => content)
+    .join("\n");
+}
+
+function reportTableColumns(path) {
+  const database = new Database(path, { readonly: true });
+  try {
+    return new Map(
+      database.prepare("PRAGMA table_info(denuncia_reports)").all()
+        .map((column) => [column.name, column]),
+    );
+  } finally {
+    database.close();
+  }
+}
+
+test("schema v3 cria as colunas estruturadas nullable sem default", () => {
+  const f = fixture();
+  try {
+    const columns = reportTableColumns(f.path);
+    for (const name of ["involved", "approximate_date", "description"]) {
+      assert.equal(columns.has(name), true);
+      assert.equal(columns.get(name).notnull, 0);
+      assert.equal(columns.get(name).dflt_value, null);
+    }
+  } finally { f.close(); }
+});
+
+test("registerReport persiste dados imutáveis com caracteres especiais e após restart", () => {
+  const directory = mkdtempSync(join(tmpdir(), "ashland-report-data-"));
+  const path = join(directory, "test.sqlite");
+  const longDescription = "Ação em São Paulo — prova 🔥\n".repeat(100).slice(0, 2000);
+  const reportInput = {
+    reportId: "report-structured",
+    ticketChannelId: "channel-structured",
+    guildId: "guild-structured",
+    authorId: "author-structured",
+    involved: "ID 42 / José d'Ávila 🎭",
+    approximateDate: "20/09/2026 às 23h45 — horário aproximado",
+    description: longDescription,
+  };
+  const store = createDenunciaEvidenceStore(path);
+  store.registerReport(reportInput);
+  assert.deepEqual(
+    {
+      involved: store.getReportById(reportInput.reportId).involved,
+      approximateDate: store.getReportById(reportInput.reportId).approximateDate,
+      description: store.getReportById(reportInput.reportId).description,
+    },
+    {
+      involved: reportInput.involved,
+      approximateDate: reportInput.approximateDate,
+      description: reportInput.description,
+    },
+  );
+  store.close();
+
+  const reopened = createDenunciaEvidenceStore(path);
+  try {
+    const report = reopened.getReportById(reportInput.reportId);
+    assert.equal(report.involved, reportInput.involved);
+    assert.equal(report.approximateDate, reportInput.approximateDate);
+    assert.equal(report.description, reportInput.description);
+    assert.equal(reopened.getUserVersion(), DENUNCIA_EVIDENCE_SCHEMA_VERSION);
+  } finally {
+    reopened.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("upgrade v2 preserva registros legados e inicializa os novos campos com NULL", () => {
+  const directory = mkdtempSync(join(tmpdir(), "ashland-report-upgrade-"));
+  const path = join(directory, "legacy.sqlite");
+  const legacy = new Database(path);
+  legacy.exec(`
+    CREATE TABLE denuncia_reports (
+      report_id TEXT PRIMARY KEY,
+      ticket_channel_id TEXT NOT NULL UNIQUE,
+      guild_id TEXT NOT NULL,
+      author_id TEXT NOT NULL,
+      evidence_state TEXT NOT NULL DEFAULT 'COLLECTING'
+        CHECK(evidence_state IN ('COLLECTING', 'FINALIZED')),
+      evidence_collection_message_id TEXT,
+      evidence_finalized_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CHECK(
+        (evidence_state = 'COLLECTING' AND evidence_finalized_at IS NULL)
+        OR (evidence_state = 'FINALIZED' AND evidence_finalized_at IS NOT NULL)
+      )
+    );
+    INSERT INTO denuncia_reports (
+      report_id, ticket_channel_id, guild_id, author_id,
+      evidence_state, evidence_collection_message_id
+    ) VALUES (
+      'legacy-report', 'legacy-channel', 'legacy-guild', 'legacy-author',
+      'COLLECTING', 'legacy-collection-message'
+    );
+    PRAGMA user_version = 2;
+  `);
+  legacy.close();
+
+  const migrated = createDenunciaEvidenceStore(path);
+  try {
+    const report = migrated.getReportById("legacy-report");
+    assert.equal(migrated.getUserVersion(), DENUNCIA_EVIDENCE_SCHEMA_VERSION);
+    assert.equal(report.ticketChannelId, "legacy-channel");
+    assert.equal(report.guildId, "legacy-guild");
+    assert.equal(report.authorId, "legacy-author");
+    assert.equal(report.evidenceCollectionMessageId, "legacy-collection-message");
+    assert.equal(report.evidenceState, "COLLECTING");
+    assert.equal(report.involved, null);
+    assert.equal(report.approximateDate, null);
+    assert.equal(report.description, null);
+  } finally {
+    migrated.close();
+  }
+
+  const reopened = createDenunciaEvidenceStore(path);
+  try {
+    assert.equal(reopened.getReportById("legacy-report").description, null);
+  } finally {
+    reopened.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("1. nova denúncia começa em COLLECTING", () => {
   const f = fixture();
   try {
     const report = f.store.getReportById(context.reportId);
     assert.equal(report.evidenceState, "COLLECTING");
     assert.equal(report.evidenceFinalizedAt, null);
+    assert.equal(report.involved, context.involved);
+    assert.equal(report.approximateDate, context.approximateDate);
+    assert.equal(report.description, context.description);
     assert.equal(f.store.getUserVersion(), DENUNCIA_EVIDENCE_SCHEMA_VERSION);
   } finally { f.close(); }
 });
@@ -321,6 +504,147 @@ test("22. customId forjado e contexto de outra mensagem/report são rejeitados",
       messageId: "forged-message",
     }, { evidenceStore: f.store, assignmentStore: assignmentStore() });
     assert.equal(result.kind, "invalid_context");
+  } finally { f.close(); }
+});
+
+test("V2 COLLECTING finaliza uma evidência na mesma mensagem V2", async () => {
+  const f = fixture();
+  try {
+    addLink(f.store);
+    const h = finalizeInteraction();
+    await handleDenunciaEvidenceFinalizeButton(h.interaction, {
+      evidenceStore: f.store,
+      assignmentStore: assignmentStore(),
+    });
+
+    assert.equal(h.interaction.message.id, "collection-1");
+    assert.equal(h.updates.length, 1);
+    const [update] = h.updates;
+    assert.equal(update.flags, MessageFlags.IsComponentsV2);
+    assert.equal(update.content, null);
+    assert.deepEqual(update.embeds, []);
+    assert.deepEqual(update.allowedMentions, { parse: [] });
+    assert.match(evidencePanelText(update), /\*\*1 evidência\*\*/);
+    assert.equal(
+      update.components[0].toJSON().components.some(
+        ({ type }) => type === ComponentType.ActionRow,
+      ),
+      false,
+    );
+    assert.equal(f.store.getReportById(context.reportId).evidenceState, "FINALIZED");
+    assert.equal(
+      f.store.getEvidenceSyncOutboxEntry(context.reportId).evidenceState,
+      "FINALIZED",
+    );
+  } finally { f.close(); }
+});
+
+test("finalização V2 usa plural para múltiplas evidências", async () => {
+  const f = fixture();
+  try {
+    addLink(f.store);
+    addLink(f.store, {
+      sourceMessageId: "message-link-2",
+      evidenceUrl: "https://example.com/proof-2",
+    });
+    const h = finalizeInteraction();
+    await handleDenunciaEvidenceFinalizeButton(h.interaction, {
+      evidenceStore: f.store,
+      assignmentStore: assignmentStore(),
+    });
+    assert.match(evidencePanelText(h.updates[0]), /\*\*2 evidências\*\*/);
+  } finally { f.close(); }
+});
+
+test("zero evidências mantém COLLECTING V2 e o botão disponível", async () => {
+  const f = fixture();
+  try {
+    const h = finalizeInteraction();
+    const originalComponents = h.message.components;
+    await handleDenunciaEvidenceFinalizeButton(h.interaction, {
+      evidenceStore: f.store,
+      assignmentStore: assignmentStore(),
+    });
+    assert.equal(h.updates.length, 0);
+    assert.equal(h.replies.length, 1);
+    assert.equal(h.replies[0].flags, MessageFlags.Ephemeral);
+    assert.match(h.replies[0].content, /Nenhuma prova foi enviada/);
+    assert.equal(f.store.getReportById(context.reportId).evidenceState, "COLLECTING");
+    assert.equal(h.message.components, originalComponents);
+  } finally { f.close(); }
+});
+
+test("outro usuário não altera estado nem painel de evidências", async () => {
+  const f = fixture();
+  try {
+    addLink(f.store);
+    const h = finalizeInteraction({ userId: "other-user" });
+    await handleDenunciaEvidenceFinalizeButton(h.interaction, {
+      evidenceStore: f.store,
+      assignmentStore: assignmentStore(),
+    });
+    assert.equal(h.updates.length, 0);
+    assert.equal(h.replies.length, 1);
+    assert.equal(f.store.getReportById(context.reportId).evidenceState, "COLLECTING");
+  } finally { f.close(); }
+});
+
+test("clique após FINALIZED preserva resposta idempotente existente", async () => {
+  const f = fixture();
+  try {
+    addLink(f.store);
+    assert.equal(f.store.finalize(context).kind, "finalized");
+    const h = finalizeInteraction();
+    await handleDenunciaEvidenceFinalizeButton(h.interaction, {
+      evidenceStore: f.store,
+      assignmentStore: assignmentStore(),
+    });
+    assert.equal(h.updates.length, 0);
+    assert.equal(h.replies.length, 1);
+    assert.match(h.replies[0].content, /já foi finalizado ou não está disponível/);
+    assert.equal(f.store.getReportById(context.reportId).evidenceState, "FINALIZED");
+  } finally { f.close(); }
+});
+
+test("painel V1 histórico converte atomicamente para FINALIZED V2", async () => {
+  const f = fixture();
+  try {
+    addLink(f.store);
+    const h = finalizeInteraction({ legacy: true });
+    await handleDenunciaEvidenceFinalizeButton(h.interaction, {
+      evidenceStore: f.store,
+      assignmentStore: assignmentStore(),
+    });
+    assert.equal(h.updates.length, 1);
+    assert.equal(h.updates[0].flags, MessageFlags.IsComponentsV2);
+    assert.equal(h.updates[0].content, null);
+    assert.deepEqual(h.updates[0].embeds, []);
+    assert.notDeepEqual(h.updates[0].components, []);
+    assert.match(evidencePanelText(h.updates[0]), /Provas finalizadas/);
+  } finally { f.close(); }
+});
+
+test("falha no update mantém SQLite/outbox FINALIZED e painel visual anterior", async () => {
+  const f = fixture();
+  try {
+    addLink(f.store);
+    const editFailure = new Error("Discord indisponível");
+    const h = finalizeInteraction({ updateError: editFailure });
+    const originalComponents = h.message.components;
+    await assert.rejects(
+      handleDenunciaEvidenceFinalizeButton(h.interaction, {
+        evidenceStore: f.store,
+        assignmentStore: assignmentStore(),
+      }),
+      editFailure,
+    );
+    assert.equal(h.updates.length, 1);
+    assert.equal(f.store.getReportById(context.reportId).evidenceState, "FINALIZED");
+    assert.equal(
+      f.store.getEvidenceSyncOutboxEntry(context.reportId).evidenceState,
+      "FINALIZED",
+    );
+    assert.equal(h.message.components, originalComponents);
   } finally { f.close(); }
 });
 

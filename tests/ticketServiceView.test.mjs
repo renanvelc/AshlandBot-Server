@@ -258,7 +258,7 @@ test("conversão V1 limpa o legado antes do payload V2 sem perder os dados", asy
   assert.match(text, new RegExp(`<@${STAFF}>`));
 });
 
-test("editor mantém denúncia V1 e separa proposta V2", () => {
+test("editor genérico preserva fallback V1 de denúncia e separa proposta V2", () => {
   const message = {
     components: [],
     embeds: [new EmbedBuilder()

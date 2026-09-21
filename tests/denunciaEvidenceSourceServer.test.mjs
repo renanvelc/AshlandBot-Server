@@ -16,7 +16,15 @@ import {
 
 const secret = "source-secret";
 const reportId = "22a1e7b8-5dd8-4f98-834f-dbc94585771c";
-const context = { reportId, ticketChannelId: "channel-1", guildId: "guild-1", authorId: "author-1" };
+const context = {
+  reportId,
+  ticketChannelId: "channel-1",
+  guildId: "guild-1",
+  authorId: "author-1",
+  involved: "123 / Jogador",
+  approximateDate: "10/09/2026 por volta das 22h",
+  description: "Descrição clara do ocorrido",
+};
 const discordUrl = "https://cdn.discordapp.com/attachments/123/456/prova.png?ex=abc";
 
 function logger() {

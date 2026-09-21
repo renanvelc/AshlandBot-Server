@@ -1,11 +1,7 @@
 import {
   ActionRowBuilder,
-  APIEmbedField,
-  ButtonBuilder,
   ButtonInteraction,
-  ButtonStyle,
   ChannelType,
-  EmbedBuilder,
   Message,
   MessageEditOptions,
   MessageFlags,
@@ -20,7 +16,6 @@ import {
   serviceAssignmentStore,
 } from "../data/serviceAssignmentStore.js";
 import { canManageTickets } from "../utils/staff.js";
-import { buildDenunciaStatusField } from "../utils/denunciaStatusPresentation.js";
 import {
   isCommonTicketType,
   rebuildTicketServiceMessage,
@@ -30,6 +25,26 @@ import {
   PROPOSTA_SERVICE_BUTTON_IDS,
   rebuildPropostaServiceMessage,
 } from "../utils/propostaServiceView.js";
+import {
+  buildServiceActionRow,
+  buildServiceStateEmbeds,
+  buildServiceStateFields,
+} from "../utils/serviceLegacyView.js";
+import { enqueueServiceAction } from "../services/serviceActionQueue.js";
+import {
+  claimDenunciaServiceAndRefreshLocked,
+  denunciaServiceRefreshErrorMetadata,
+  routeDenunciaServiceAndRefreshLocked,
+  type DenunciaServiceMessageRefreshResult,
+  type DenunciaServiceRefreshOperation,
+} from "../services/denunciaServiceMessageRefresh.js";
+
+export {
+  buildServiceActionRow,
+  buildServiceStateEmbeds,
+  buildServiceStateFields,
+  enqueueServiceAction,
+};
 
 const buttonIds: Record<ServiceKind, { claim: string; route: string; close: string }> = {
   ticket: {
@@ -65,7 +80,6 @@ const allowedRoutingRoleIds = new Set<string>(
 );
 const areaSelectPattern =
   /^service_route_area_select:(ticket|proposal):([1-9]\d*):([1-9]\d*)$/;
-const serviceActionQueues = new Map<string, Promise<void>>();
 const CHANNEL_NAME_DEBOUNCE_MS = 2_500;
 let channelNameRequestSequence = 0;
 
@@ -98,7 +112,47 @@ type RouteOutcome =
       previousStaffId: string;
       previousRoleId: string | null;
       previousRoleOverwriteCreated: boolean;
+      refreshedDenuncia: boolean;
+      denunciaRefreshFailed: boolean;
     };
+
+function isSuccessfulDenunciaRefresh(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const kind = (value as { kind?: unknown }).kind;
+  return kind === "updated_v2" || kind === "updated_v1_fallback";
+}
+
+function logDenunciaRefreshFailure(
+  operation: Extract<DenunciaServiceRefreshOperation, "claim" | "route">,
+  assignment: ServiceAssignment,
+  refresh: DenunciaServiceMessageRefreshResult | undefined,
+  refreshError: unknown,
+): void {
+  if (refreshError) {
+    console.error(
+      "[DENUNCIA-REFRESH] falha",
+      denunciaServiceRefreshErrorMetadata(refreshError),
+    );
+    return;
+  }
+
+  if (!refresh || isSuccessfulDenunciaRefresh(refresh)) return;
+  const stage = refresh.kind === "incompatible_message"
+    ? "detection"
+    : refresh.kind === "not_found" && refresh.resource === "message"
+      ? "fetch"
+      : "snapshot";
+  console.error("[DENUNCIA-REFRESH] falha", {
+    operation,
+    channelId: assignment.channelId,
+    reportId: assignment.denunciaReportId,
+    mainMessageId: assignment.mainMessageId,
+    stage,
+    snapshotSource: "unknown",
+    messageKind: "unknown",
+    resultKind: refresh.kind,
+  });
+}
 
 function logAssignmentStage(
   stage: string,
@@ -212,92 +266,6 @@ function hasAssignmentPermissions(channel: TextChannel, botUserId: string): bool
   ]) ?? false;
 }
 
-export function buildServiceStateFields(
-  assignedStaffId: string | null,
-  assignedRoleId: string | null,
-): APIEmbedField[] {
-  return [
-    {
-      name: "Responsável",
-      value: assignedStaffId ? `<@${assignedStaffId}>` : "Aguardando atendimento",
-      inline: true,
-    },
-    {
-      name: "Área",
-      value: assignedRoleId ? `<@&${assignedRoleId}>` : "Geral",
-      inline: true,
-    },
-  ];
-}
-
-export function buildServiceStateEmbeds(
-  message: Message,
-  assignment: ServiceAssignment,
-): EmbedBuilder[] {
-  if (message.embeds.length === 0) {
-    throw new Error("A mensagem principal do atendimento não possui embed.");
-  }
-
-  return message.embeds.map((embed, index) => {
-    const builder = EmbedBuilder.from(embed);
-    if (index !== 0) {
-      return builder;
-    }
-
-    const statusField =
-      assignment.ticketType === "denuncia" && assignment.denunciaReportStatus
-        ? buildDenunciaStatusField(assignment.denunciaReportStatus)
-        : undefined;
-    const existingFields = (builder.data.fields ?? [])
-      .filter((field) => field.name !== "Responsável" && field.name !== "Área")
-      .map((field) =>
-        field.name === "Status" && statusField ? statusField : field,
-      );
-
-    if (statusField && !existingFields.some((field) => field.name === "Status")) {
-      existingFields.push(statusField);
-    }
-    builder.setFields(
-      ...existingFields,
-      ...buildServiceStateFields(
-        assignment.assignedStaffId,
-        assignment.assignedRoleId,
-      ),
-    );
-    return builder;
-  });
-}
-
-export function buildServiceActionRow(
-  serviceKind: ServiceKind,
-  assigned: boolean,
-): ActionRowBuilder<ButtonBuilder> {
-  const ids = buttonIds[serviceKind];
-  const closeLabel = serviceKind === "proposal" ? "Fechar Proposta" : "Fechar Ticket";
-
-  const claimButton = new ButtonBuilder()
-    .setCustomId(ids.claim)
-    .setLabel(assigned ? "✓ Assumido" : "Assumir")
-    .setStyle(assigned ? ButtonStyle.Secondary : ButtonStyle.Success)
-    .setDisabled(assigned);
-
-  const routeButton = new ButtonBuilder()
-    .setCustomId(ids.route)
-    .setLabel("Encaminhar")
-    .setStyle(ButtonStyle.Primary);
-
-  const closeButton = new ButtonBuilder()
-    .setCustomId(ids.close)
-    .setLabel(closeLabel)
-    .setEmoji("🔒")
-    .setStyle(ButtonStyle.Danger);
-
-  return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    claimButton,
-    routeButton,
-    closeButton,
-  );
-}
 
 export function usesTicketServiceV2(assignment: ServiceAssignment): boolean {
   return assignment.serviceKind === "ticket" && isCommonTicketType(assignment.ticketType);
@@ -369,28 +337,6 @@ export function buildAssignedChannelName(
     .slice(0, 80);
 
   return `${prefix}-${normalizedName || "staff"}`;
-}
-
-export async function enqueueServiceAction<T>(
-  channelId: string,
-  task: () => Promise<T> | T,
-): Promise<T> {
-  const previous = serviceActionQueues.get(channelId) ?? Promise.resolve();
-  const resultPromise = previous.catch(() => undefined).then(task);
-  const completion = resultPromise.then(
-    () => undefined,
-    () => undefined,
-  );
-
-  serviceActionQueues.set(channelId, completion);
-
-  try {
-    return await resultPromise;
-  } finally {
-    if (serviceActionQueues.get(channelId) === completion) {
-      serviceActionQueues.delete(channelId);
-    }
-  }
 }
 
 function logChannelNameError(
@@ -688,7 +634,7 @@ async function claimService(
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   logAssignmentStage("claim:deferred", interaction, serviceKind);
 
-  const claimOutcome = await enqueueServiceAction(channel.id, () => {
+  const claimOutcome = await enqueueServiceAction(channel.id, async () => {
     const assignment = serviceAssignmentStore.getByChannelId(channel.id);
     const validationError = validateStoredService(
       assignment,
@@ -723,11 +669,23 @@ async function claimService(
       };
     }
 
-    const claimResult = serviceAssignmentStore.claim(
-      channel.id,
-      interaction.user.id,
-      assignment?.assignedRoleId ?? null,
-    );
+    const claimResult = assignment?.ticketType === "denuncia"
+      ? await claimDenunciaServiceAndRefreshLocked(
+          channel.id,
+          interaction.user.id,
+          assignment.assignedRoleId,
+          {
+            fetchMessage: async (_guildId, _channelId, messageId) => {
+              if (messageId === interaction.message.id) return interaction.message;
+              return channel.messages.fetch(messageId).catch(() => undefined);
+            },
+          },
+        )
+      : serviceAssignmentStore.claim(
+          channel.id,
+          interaction.user.id,
+          assignment?.assignedRoleId ?? null,
+        );
 
     if (!claimResult.changed) {
       if (claimResult.assignment.assignedStaffId) {
@@ -753,7 +711,24 @@ async function claimService(
       newStaffId: interaction.user.id,
     });
 
-    return { error: undefined };
+    const refreshedDenuncia = claimResult.assignment.ticketType === "denuncia";
+    if (refreshedDenuncia) {
+      logDenunciaRefreshFailure(
+        "claim",
+        claimResult.assignment,
+        "refresh" in claimResult
+          ? claimResult.refresh as DenunciaServiceMessageRefreshResult | undefined
+          : undefined,
+        "refreshError" in claimResult ? claimResult.refreshError : undefined,
+      );
+    }
+    const denunciaRefreshFailed = refreshedDenuncia && (
+      !("refresh" in claimResult) ||
+      ("refreshError" in claimResult && Boolean(claimResult.refreshError)) ||
+      !isSuccessfulDenunciaRefresh(claimResult.refresh)
+    );
+
+    return { error: undefined, refreshedDenuncia, denunciaRefreshFailed };
   });
 
   logAssignmentStage("claim:sqlite", interaction, serviceKind);
@@ -775,22 +750,30 @@ async function claimService(
   requestServiceChannelNameSync(channel);
 
   const visualErrors: string[] = [];
-
-  logAssignmentStage("claim:message-update", interaction, serviceKind);
-  try {
-    const currentAssignment = serviceAssignmentStore.getByChannelId(channel.id);
-    if (!currentAssignment) {
-      throw new Error("Atendimento não encontrado ao atualizar a mensagem principal.");
-    }
-
-    await updateServiceMainMessage(
-      interaction.message,
-      currentAssignment,
-      serviceKind,
-    );
-  } catch (error) {
+  if (
+    "denunciaRefreshFailed" in claimOutcome &&
+    claimOutcome.denunciaRefreshFailed
+  ) {
     visualErrors.push("atualizar os botões");
-    console.error(`[Atendimento:${channel.id}] Falha ao atualizar botões após assumir:`, error);
+  }
+
+  if (!("refreshedDenuncia" in claimOutcome && claimOutcome.refreshedDenuncia)) {
+    logAssignmentStage("claim:message-update", interaction, serviceKind);
+    try {
+      const currentAssignment = serviceAssignmentStore.getByChannelId(channel.id);
+      if (!currentAssignment) {
+        throw new Error("Atendimento não encontrado ao atualizar a mensagem principal.");
+      }
+
+      await updateServiceMainMessage(
+        interaction.message,
+        currentAssignment,
+        serviceKind,
+      );
+    } catch (error) {
+      visualErrors.push("atualizar os botões");
+      console.error(`[Atendimento:${channel.id}] Falha ao atualizar botões após assumir:`, error);
+    }
   }
 
   logAssignmentStage("claim:notification", interaction, serviceKind);
@@ -987,7 +970,7 @@ export async function handleServiceAreaSelect(
   }
 
   const channel = interaction.channel;
-  const routeOutcome = await enqueueServiceAction<RouteOutcome>(channel.id, () => {
+  const routeOutcome = await enqueueServiceAction<RouteOutcome>(channel.id, async () => {
     const assignment = serviceAssignmentStore.getByChannelId(channel.id);
     const validationError = validateStoredService(
       assignment,
@@ -1034,11 +1017,21 @@ export async function handleServiceAreaSelect(
       };
     }
 
-    const routeResult = serviceAssignmentStore.routeToRole(
-      channel.id,
-      interaction.user.id,
-      selectedRole.id,
-    );
+    const routeResult = assignment?.ticketType === "denuncia"
+      ? await routeDenunciaServiceAndRefreshLocked(
+          channel.id,
+          interaction.user.id,
+          selectedRole.id,
+          {
+            fetchMessage: async (_guildId, _channelId, messageId) =>
+              channel.messages.fetch(messageId).catch(() => undefined),
+          },
+        )
+      : serviceAssignmentStore.routeToRole(
+          channel.id,
+          interaction.user.id,
+          selectedRole.id,
+        );
 
     if (!routeResult.changed) {
       const currentStaffId = routeResult.assignment.assignedStaffId;
@@ -1061,12 +1054,31 @@ export async function handleServiceAreaSelect(
       newStaffId: null,
     });
 
+    const refreshedDenuncia = routeResult.assignment.ticketType === "denuncia";
+    if (refreshedDenuncia) {
+      logDenunciaRefreshFailure(
+        "route",
+        routeResult.assignment,
+        "refresh" in routeResult
+          ? routeResult.refresh as DenunciaServiceMessageRefreshResult | undefined
+          : undefined,
+        "refreshError" in routeResult ? routeResult.refreshError : undefined,
+      );
+    }
+    const denunciaRefreshFailed = refreshedDenuncia && (
+      !("refresh" in routeResult) ||
+      ("refreshError" in routeResult && Boolean(routeResult.refreshError)) ||
+      !isSuccessfulDenunciaRefresh(routeResult.refresh)
+    );
+
     return {
       routed: true,
       mainMessageId: routeResult.assignment.mainMessageId,
       previousStaffId: interaction.user.id,
       previousRoleId: routeResult.previousRoleId,
       previousRoleOverwriteCreated: routeResult.previousRoleOverwriteCreated,
+      refreshedDenuncia,
+      denunciaRefreshFailed,
     };
   });
 
@@ -1095,6 +1107,9 @@ export async function handleServiceAreaSelect(
   );
 
   const visualErrors: string[] = [];
+  if (routeOutcome.denunciaRefreshFailed) {
+    visualErrors.push("reativar o botão Assumir");
+  }
   let selectedRoleOverwriteReady = false;
   const selectedRoleOverwriteExisted = channel.permissionOverwrites.cache.has(selectedRole.id);
 
@@ -1144,22 +1159,24 @@ export async function handleServiceAreaSelect(
     }
   }
 
-  logAssignmentStage("route:message-update", interaction, selectData.serviceKind, selectedRole.id);
-  try {
-    const mainMessage = await channel.messages.fetch(routeOutcome.mainMessageId);
-    const currentAssignment = serviceAssignmentStore.getByChannelId(channel.id);
-    if (!currentAssignment) {
-      throw new Error("Atendimento não encontrado ao atualizar a mensagem principal.");
-    }
+  if (!routeOutcome.refreshedDenuncia) {
+    logAssignmentStage("route:message-update", interaction, selectData.serviceKind, selectedRole.id);
+    try {
+      const mainMessage = await channel.messages.fetch(routeOutcome.mainMessageId);
+      const currentAssignment = serviceAssignmentStore.getByChannelId(channel.id);
+      if (!currentAssignment) {
+        throw new Error("Atendimento não encontrado ao atualizar a mensagem principal.");
+      }
 
-    await updateServiceMainMessage(
-      mainMessage,
-      currentAssignment,
-      selectData.serviceKind,
-    );
-  } catch (error) {
-    visualErrors.push("reativar o botão Assumir");
-    console.error(`[Atendimento:${channel.id}] Falha ao atualizar botões após encaminhamento:`, error);
+      await updateServiceMainMessage(
+        mainMessage,
+        currentAssignment,
+        selectData.serviceKind,
+      );
+    } catch (error) {
+      visualErrors.push("reativar o botão Assumir");
+      console.error(`[Atendimento:${channel.id}] Falha ao atualizar botões após encaminhamento:`, error);
+    }
   }
 
   logAssignmentStage("route:notification", interaction, selectData.serviceKind, selectedRole.id);

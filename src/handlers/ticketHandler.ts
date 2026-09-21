@@ -6,7 +6,10 @@ import {
   Message,
 } from "discord.js";
 import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
-import { denunciaEvidenceStore } from "../data/denunciaEvidenceStore.js";
+import {
+  denunciaEvidenceStore,
+  RegisterDenunciaReportInput,
+} from "../data/denunciaEvidenceStore.js";
 import { bridgeCreatedTicket } from "../services/denunciasBridgeService.js";
 import { splitLongEmbedFields } from "../utils/discordEmbed.js";
 import { buildDenunciaStatusField } from "../utils/denunciaStatusPresentation.js";
@@ -25,6 +28,7 @@ import {
   buildTicketServiceMessage,
   isCommonTicketType,
 } from "../utils/ticketServiceView.js";
+import { buildDenunciaServiceMessage } from "../utils/denunciaServiceView.js";
 
 interface TicketData {
   name?: string;
@@ -40,10 +44,43 @@ interface TicketData {
   date?: string;
 }
 
+export interface CreateTicketDependencies {
+  assignmentStore: Pick<
+    typeof serviceAssignmentStore,
+    "findByOriginalChannelName" | "registerService"
+  >;
+  reportStore: Pick<
+    typeof denunciaEvidenceStore,
+    "registerReport" | "setCollectionMessageId"
+  >;
+  bridgeCreatedTicket: typeof bridgeCreatedTicket;
+}
+
+const defaultCreateTicketDependencies: CreateTicketDependencies = {
+  assignmentStore: serviceAssignmentStore,
+  reportStore: denunciaEvidenceStore,
+  bridgeCreatedTicket,
+};
+
 export function buildInitialDenunciaStatusFields(type: string): APIEmbedField[] {
   return type === "denuncia"
     ? [buildDenunciaStatusField("OPEN")]
     : [];
+}
+
+export function buildDenunciaReportRegistrationInput(
+  context: Pick<
+    RegisterDenunciaReportInput,
+    "reportId" | "ticketChannelId" | "guildId" | "authorId"
+  >,
+  data: TicketData,
+): RegisterDenunciaReportInput {
+  return {
+    ...context,
+    involved: data.reason ?? "",
+    approximateDate: data.date ?? "",
+    description: data.description ?? "",
+  };
 }
 
 export function buildInitialDenunciaDataFields(data: TicketData): APIEmbedField[] {
@@ -74,6 +111,7 @@ export async function createTicket(
     skipInitialDefer?: boolean;
     denunciaReportId?: string;
   } = {},
+  dependencies: CreateTicketDependencies = defaultCreateTicketDependencies,
 ) {
   
   if (!interaction.guild) {
@@ -163,7 +201,7 @@ const categoryId = categoryIds[type];
         channel.type === ChannelType.GuildText &&
         (channel.name === ticketName || channel.name === legacyTicketName)
     );
-    const existingRegisteredTicket = serviceAssignmentStore
+    const existingRegisteredTicket = dependencies.assignmentStore
       .findByOriginalChannelName(interaction.guild.id, "ticket", ticketName)
       .map((assignment) => interaction.guild.channels.cache.get(assignment.channelId))
       .find((channel) => channel?.type === ChannelType.GuildText);
@@ -221,6 +259,18 @@ if (isCommonTicketType(type)) {
       assignedRoleId: initialAssignedRoleId,
     }),
   );
+} else if (type === "denuncia") {
+  initialMessage = await ticketChannel.send(
+    buildDenunciaServiceMessage({
+      authorId: member.id,
+      involved: data.reason ?? "",
+      approximateDate: data.date ?? "",
+      description: data.description ?? "",
+      reportStatus: "OPEN",
+      assignedStaffId: null,
+      assignedRoleId: initialAssignedRoleId,
+    }),
+  );
 } else {
 let ticketEmbed: EmbedBuilder;
 
@@ -254,28 +304,7 @@ if (type === "suporte") {
     })
     .setTimestamp();
 
-} else if (type === "denuncia") {
-
-  ticketEmbed = new EmbedBuilder()
-    .setTitle("Nova Denúncia")
-    .setDescription(
-      "A denúncia foi registrada e será analisada pela equipe responsável."
-    )
-    .addFields(
-      {
-        name: "Denunciante",
-        value: `${member}`,
-        inline: true,
-      },
-      ...buildInitialDenunciaDataFields(data),
-    )
-    .setColor(0xED4245)
-    .setFooter({
-      text: "Ashland Roleplay • Todos os direitos reservados",
-    })
-    .setTimestamp();
-
-    } else if (type === "bugs") {
+} else if (type === "bugs") {
 
   ticketEmbed = new EmbedBuilder()
     .setTitle("Novo Relatório de Bug")
@@ -522,7 +551,7 @@ initialMessage = await ticketChannel.send({
 });
 }
 
-serviceAssignmentStore.registerService({
+dependencies.assignmentStore.registerService({
   channelId: ticketChannel.id,
   guildId: interaction.guild.id,
   serviceKind: "ticket",
@@ -536,17 +565,22 @@ serviceAssignmentStore.registerService({
 });
 
 if (type === "denuncia" && options.denunciaReportId) {
-  denunciaEvidenceStore.registerReport({
-    reportId: options.denunciaReportId,
-    ticketChannelId: ticketChannel.id,
-    guildId: interaction.guild.id,
-    authorId: member.id,
-  });
+  dependencies.reportStore.registerReport(
+    buildDenunciaReportRegistrationInput(
+      {
+        reportId: options.denunciaReportId,
+        ticketChannelId: ticketChannel.id,
+        guildId: interaction.guild.id,
+        authorId: member.id,
+      },
+      data,
+    ),
+  );
 
   const evidenceCollectionMessage = await ticketChannel.send(
     buildDenunciaEvidenceCollectionMessage(options.denunciaReportId),
   );
-  denunciaEvidenceStore.setCollectionMessageId(
+  dependencies.reportStore.setCollectionMessageId(
     options.denunciaReportId,
     ticketChannel.id,
     evidenceCollectionMessage.id,
@@ -562,7 +596,7 @@ if (type === "denuncia" && options.denunciaReportId) {
     });
 
     if (type === "denuncia" && options.denunciaReportId) {
-      void bridgeCreatedTicket({
+      void dependencies.bridgeCreatedTicket({
         ticketType,
         reportId: options.denunciaReportId,
         guildId: interaction.guild.id,

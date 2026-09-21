@@ -250,7 +250,7 @@ test("estado persistido da proposta preserva área e mainMessageId após novo cl
   }
 });
 
-test("integração mantém ticket V2, denúncia V1 e select de encaminhamento", () => {
+test("integração mantém fallback V1 de denúncia e select de encaminhamento", () => {
   const v1Message = {
     content: "",
     components: [],

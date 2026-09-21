@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { triggerDenunciaEvidenceSync } from "../services/denunciaEvidenceSyncTrigger.js";
 
-export const DENUNCIA_EVIDENCE_SCHEMA_VERSION = 2;
+export const DENUNCIA_EVIDENCE_SCHEMA_VERSION = 3;
 
 export type DenunciaEvidenceState = "COLLECTING" | "FINALIZED";
 export type DenunciaEvidenceType = "ATTACHMENT" | "LINK";
@@ -13,12 +13,48 @@ export interface DenunciaReport {
   ticketChannelId: string;
   guildId: string;
   authorId: string;
+  involved: string | null;
+  approximateDate: string | null;
+  description: string | null;
   evidenceState: DenunciaEvidenceState;
   evidenceCollectionMessageId: string | null;
   evidenceFinalizedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
+
+export interface RegisterDenunciaReportInput {
+  reportId: string;
+  ticketChannelId: string;
+  guildId: string;
+  authorId: string;
+  involved: string;
+  approximateDate: string;
+  description: string;
+}
+
+export interface ImportLegacyDenunciaSnapshotInput {
+  reportId: string;
+  ticketChannelId: string;
+  guildId: string;
+  involved: string;
+  approximateDate: string;
+  description: string;
+}
+
+export type ImportLegacyDenunciaSnapshotResult =
+  | { kind: "imported"; report: DenunciaReport }
+  | { kind: "already_present"; report: DenunciaReport }
+  | {
+      kind: "conflict";
+      reason:
+        | "context_mismatch"
+        | "partial_snapshot"
+        | "immutable_mismatch"
+        | "invalid_data";
+      report: DenunciaReport;
+    }
+  | { kind: "report_not_found" };
 
 export interface DenunciaEvidence {
   evidenceId: number;
@@ -66,6 +102,9 @@ interface DenunciaReportRow {
   ticket_channel_id: string;
   guild_id: string;
   author_id: string;
+  involved: string | null;
+  approximate_date: string | null;
+  description: string | null;
   evidence_state: DenunciaEvidenceState;
   evidence_collection_message_id: string | null;
   evidence_finalized_at: string | null;
@@ -119,6 +158,9 @@ function toReport(row: DenunciaReportRow | undefined): DenunciaReport | undefine
     ticketChannelId: row.ticket_channel_id,
     guildId: row.guild_id,
     authorId: row.author_id,
+    involved: row.involved,
+    approximateDate: row.approximate_date,
+    description: row.description,
     evidenceState: row.evidence_state,
     evidenceCollectionMessageId: row.evidence_collection_message_id,
     evidenceFinalizedAt: row.evidence_finalized_at,
@@ -183,6 +225,9 @@ export function createDenunciaEvidenceStore(databasePath: string) {
         ticket_channel_id TEXT NOT NULL UNIQUE,
         guild_id TEXT NOT NULL,
         author_id TEXT NOT NULL,
+        involved TEXT,
+        approximate_date TEXT,
+        description TEXT,
         evidence_state TEXT NOT NULL DEFAULT 'COLLECTING'
           CHECK(evidence_state IN ('COLLECTING', 'FINALIZED')),
         evidence_collection_message_id TEXT,
@@ -276,6 +321,22 @@ export function createDenunciaEvidenceStore(databasePath: string) {
         GROUP BY reports.report_id;
       `);
     }
+    if (currentVersion < 3) {
+      const reportColumns = new Set(
+        (database.prepare("PRAGMA table_info(denuncia_reports)").all() as { name: string }[])
+          .map((column) => column.name),
+      );
+
+      if (!reportColumns.has("involved")) {
+        database.exec("ALTER TABLE denuncia_reports ADD COLUMN involved TEXT");
+      }
+      if (!reportColumns.has("approximate_date")) {
+        database.exec("ALTER TABLE denuncia_reports ADD COLUMN approximate_date TEXT");
+      }
+      if (!reportColumns.has("description")) {
+        database.exec("ALTER TABLE denuncia_reports ADD COLUMN description TEXT");
+      }
+    }
     if (currentVersion < DENUNCIA_EVIDENCE_SCHEMA_VERSION) {
       database.pragma(`user_version = ${DENUNCIA_EVIDENCE_SCHEMA_VERSION}`);
     }
@@ -290,14 +351,25 @@ export function createDenunciaEvidenceStore(databasePath: string) {
   );
   const insertReportStatement = database.prepare(`
     INSERT OR IGNORE INTO denuncia_reports
-      (report_id, ticket_channel_id, guild_id, author_id, evidence_state,
+      (report_id, ticket_channel_id, guild_id, author_id,
+       involved, approximate_date, description, evidence_state,
        evidence_finalized_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, 'COLLECTING', NULL, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'COLLECTING', NULL, ?, ?)
   `);
   const updateCollectionMessageStatement = database.prepare(`
     UPDATE denuncia_reports
     SET evidence_collection_message_id = ?, updated_at = ?
     WHERE report_id = ? AND ticket_channel_id = ?
+  `);
+  const importLegacySnapshotStatement = database.prepare(`
+    UPDATE denuncia_reports
+    SET involved = ?, approximate_date = ?, description = ?, updated_at = ?
+    WHERE report_id = ?
+      AND ticket_channel_id = ?
+      AND guild_id = ?
+      AND involved IS NULL
+      AND approximate_date IS NULL
+      AND description IS NULL
   `);
   const insertEvidenceStatement = database.prepare(`
     INSERT OR IGNORE INTO denuncia_evidence (
@@ -387,18 +459,18 @@ export function createDenunciaEvidenceStore(databasePath: string) {
     return toReport(getReportByIdStatement.get(reportId) as DenunciaReportRow | undefined);
   }
 
-  const registerReportTransaction = database.transaction((input: {
-    reportId: string;
-    ticketChannelId: string;
-    guildId: string;
-    authorId: string;
-  }): DenunciaReport => {
+  const registerReportTransaction = database.transaction((
+    input: RegisterDenunciaReportInput,
+  ): DenunciaReport => {
     const updatedAt = new Date().toISOString();
     const inserted = insertReportStatement.run(
       input.reportId,
       input.ticketChannelId,
       input.guildId,
       input.authorId,
+      input.involved,
+      input.approximateDate,
+      input.description,
       updatedAt,
       updatedAt,
     ).changes;
@@ -407,12 +479,87 @@ export function createDenunciaEvidenceStore(databasePath: string) {
     if (
       report.ticketChannelId !== input.ticketChannelId ||
       report.guildId !== input.guildId ||
-      report.authorId !== input.authorId
+      report.authorId !== input.authorId ||
+      report.involved !== input.involved ||
+      report.approximateDate !== input.approximateDate ||
+      report.description !== input.description
     ) {
       throw new Error(`A denúncia ${input.reportId} já possui um contexto incompatível.`);
     }
     if (inserted === 1) enqueuePersistedState(report, 0, report.updatedAt);
     return report;
+  });
+
+  function hasUsableLegacyValue(value: string): boolean {
+    const normalized = value.trim();
+    return normalized.length > 0 &&
+      normalized !== "Não informado" &&
+      normalized !== "[Não informado]";
+  }
+
+  function classifyExistingLegacySnapshot(
+    report: DenunciaReport,
+    input: ImportLegacyDenunciaSnapshotInput,
+  ): ImportLegacyDenunciaSnapshotResult {
+    const values = [report.involved, report.approximateDate, report.description];
+    const nullCount = values.filter((value) => value === null).length;
+
+    if (nullCount > 0 && nullCount < values.length) {
+      return { kind: "conflict", reason: "partial_snapshot", report };
+    }
+
+    if (nullCount === 0) {
+      return report.involved === input.involved &&
+          report.approximateDate === input.approximateDate &&
+          report.description === input.description
+        ? { kind: "already_present", report }
+        : { kind: "conflict", reason: "immutable_mismatch", report };
+    }
+
+    return { kind: "conflict", reason: "immutable_mismatch", report };
+  }
+
+  const importLegacySnapshotTransaction = database.transaction((
+    input: ImportLegacyDenunciaSnapshotInput,
+  ): ImportLegacyDenunciaSnapshotResult => {
+    const report = getReportById(input.reportId);
+    if (!report) return { kind: "report_not_found" };
+    if (
+      report.ticketChannelId !== input.ticketChannelId ||
+      report.guildId !== input.guildId
+    ) {
+      return { kind: "conflict", reason: "context_mismatch", report };
+    }
+
+    const values = [report.involved, report.approximateDate, report.description];
+    const nullCount = values.filter((value) => value === null).length;
+    if (nullCount !== values.length) {
+      return classifyExistingLegacySnapshot(report, input);
+    }
+    if (![
+      input.involved,
+      input.approximateDate,
+      input.description,
+    ].every(hasUsableLegacyValue)) {
+      return { kind: "conflict", reason: "invalid_data", report };
+    }
+
+    const updatedAt = nextIsoTimestamp(report.updatedAt);
+    const changed = importLegacySnapshotStatement.run(
+      input.involved,
+      input.approximateDate,
+      input.description,
+      updatedAt,
+      input.reportId,
+      input.ticketChannelId,
+      input.guildId,
+    ).changes;
+    const persisted = getReportById(input.reportId);
+    if (!persisted) return { kind: "report_not_found" };
+
+    return changed === 1
+      ? { kind: "imported", report: persisted }
+      : classifyExistingLegacySnapshot(persisted, input);
   });
 
   const addEvidenceTransaction = database.transaction((context: {
@@ -487,7 +634,7 @@ export function createDenunciaEvidenceStore(databasePath: string) {
   });
 
   return {
-    registerReport(input: { reportId: string; ticketChannelId: string; guildId: string; authorId: string }) {
+    registerReport(input: RegisterDenunciaReportInput) {
       const result = registerReportTransaction.immediate(input);
       triggerDenunciaEvidenceSync();
       return result;
@@ -495,6 +642,9 @@ export function createDenunciaEvidenceStore(databasePath: string) {
     getReportById,
     getReportByChannelId(channelId: string) {
       return toReport(getReportByChannelStatement.get(channelId) as DenunciaReportRow | undefined);
+    },
+    importLegacySnapshot(input: ImportLegacyDenunciaSnapshotInput) {
+      return importLegacySnapshotTransaction.immediate(input);
     },
     setCollectionMessageId(reportId: string, ticketChannelId: string, messageId: string) {
       const report = getReportById(reportId);

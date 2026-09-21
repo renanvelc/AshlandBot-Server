@@ -1,12 +1,20 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, IncomingMessage, Server, ServerResponse } from "node:http";
 import { APIEmbed, Client } from "discord.js";
+import type { DenunciaEvidenceStore } from "../data/denunciaEvidenceStore.js";
+import { denunciaEvidenceStore } from "../data/denunciaEvidenceStore.js";
 import {
   DenunciaReportStatus,
   ServiceAssignment,
   serviceAssignmentStore,
 } from "../data/serviceAssignmentStore.js";
-import { enqueueServiceAction } from "../handlers/serviceAssignmentHandler.js";
+import {
+  DenunciaServiceRefreshError,
+  denunciaServiceRefreshErrorMetadata,
+  refreshDenunciaServiceMessageLocked,
+  type DenunciaServiceMessageLike,
+} from "./denunciaServiceMessageRefresh.js";
+import { enqueueServiceAction } from "./serviceActionQueue.js";
 import { DENUNCIA_STATUS_LABELS } from "../utils/denunciaStatusPresentation.js";
 
 const STATUS_ENDPOINT = "/internal/denuncias/status";
@@ -47,10 +55,12 @@ interface StoredAssignments {
   ): boolean;
 }
 
-interface StatusMessage {
-  embeds: readonly { toJSON(): APIEmbed }[];
-  edit(options: { embeds: APIEmbed[] }): Promise<unknown>;
-}
+type StoredReports = Pick<
+  DenunciaEvidenceStore,
+  "getReportById" | "getReportByChannelId" | "importLegacySnapshot"
+>;
+
+type StatusMessage = DenunciaServiceMessageLike;
 
 interface StatusChannel {
   id: string;
@@ -60,6 +70,7 @@ interface StatusChannel {
 
 export interface DenunciasStatusDependencies {
   assignmentStore?: StoredAssignments;
+  reportStore?: StoredReports;
   fetchChannel?: (
     guildId: string,
     channelId: string,
@@ -82,6 +93,20 @@ export type DenunciaStatusUpdateResult =
 
 function isReportStatus(value: unknown): value is DenunciaReportStatus {
   return value === "OPEN" || value === "IN_ANALYSIS" || value === "COMPLETED";
+}
+
+const STATUS_ORDER: Record<DenunciaReportStatus, number> = {
+  OPEN: 0,
+  IN_ANALYSIS: 1,
+  COMPLETED: 2,
+};
+
+export function classifyDenunciaStatusTransition(
+  current: DenunciaReportStatus,
+  received: DenunciaReportStatus,
+): "same" | "advance" | "stale" {
+  if (current === received) return "same";
+  return STATUS_ORDER[received] > STATUS_ORDER[current] ? "advance" : "stale";
 }
 
 function isIsoTimestamp(value: string): boolean {
@@ -196,7 +221,7 @@ function defaultFetchChannel(client: Client) {
       guildId: channel.guildId,
       async fetchMessage(messageId: string) {
         try {
-          return await channel.messages.fetch(messageId);
+          return await channel.messages.fetch(messageId) as StatusMessage;
         } catch {
           return undefined;
         }
@@ -211,6 +236,7 @@ export async function updateDenunciaTicketStatus(
   dependencies: DenunciasStatusDependencies,
 ): Promise<DenunciaStatusUpdateResult> {
   const assignments = dependencies.assignmentStore ?? serviceAssignmentStore;
+  const reports = dependencies.reportStore ?? denunciaEvidenceStore;
   const fetchChannel = dependencies.fetchChannel;
   if (!fetchChannel) {
     throw new Error("A consulta de canais do Discord não foi configurada.");
@@ -236,6 +262,23 @@ export async function updateDenunciaTicketStatus(
       return { kind: "context_mismatch" };
     }
 
+    if (!assignment.denunciaReportStatus) {
+      return { kind: "context_mismatch" };
+    }
+
+    const transition = classifyDenunciaStatusTransition(
+      assignment.denunciaReportStatus,
+      payload.status,
+    );
+    if (assignment.isClosing) {
+      if (transition === "advance") {
+        throw new Error(
+          "Fechamento em andamento; o avanço de status deve ser tentado novamente.",
+        );
+      }
+      return { kind: "already_updated" };
+    }
+
     const channel = await fetchChannel(guildId, payload.ticketChannelId);
     if (!channel) {
       return { kind: "not_found", resource: "channel" };
@@ -244,21 +287,9 @@ export async function updateDenunciaTicketStatus(
       return { kind: "context_mismatch" };
     }
 
-    const message = await channel.fetchMessage(assignment.mainMessageId);
-    if (!message) {
-      return { kind: "not_found", resource: "message" };
-    }
-
-    const update = buildStatusUpdatedEmbeds(message.embeds, payload.status);
-    if (!update) {
-      return { kind: "not_found", resource: "message" };
-    }
-
-    if (!update.alreadyUpdated) {
-      await message.edit({ embeds: update.embeds });
-    }
-
-    if (assignment.denunciaReportStatus !== payload.status) {
+    const previousStatus = assignment.denunciaReportStatus;
+    const advanced = transition === "advance";
+    if (advanced) {
       const stored = assignments.updateDenunciaReportStatus(
         payload.ticketChannelId,
         payload.reportId,
@@ -269,7 +300,60 @@ export async function updateDenunciaTicketStatus(
       }
     }
 
-    return { kind: update.alreadyUpdated ? "already_updated" : "updated" };
+    let rolledBack = false;
+    const rollback = (): void => {
+      if (
+        advanced &&
+        !rolledBack &&
+        !assignments.updateDenunciaReportStatus(
+          payload.ticketChannelId,
+          payload.reportId,
+          previousStatus,
+        )
+      ) {
+        throw new Error("Não foi possível restaurar o status após falha visual.");
+      }
+      rolledBack = advanced || rolledBack;
+    };
+
+    try {
+      const refresh = await refreshDenunciaServiceMessageLocked(
+        payload.ticketChannelId,
+        {
+          assignmentStore: assignments,
+          reportStore: reports,
+          operation: "status",
+          fetchMessage: async (_requestedGuildId, _channelId, messageId) =>
+            channel.fetchMessage(messageId),
+        },
+      );
+
+      if (refresh.kind === "not_found") {
+        rollback();
+        return { kind: "not_found", resource: refresh.resource };
+      }
+      if (refresh.kind === "skipped_closing") {
+        rollback();
+        return { kind: "already_updated" };
+      }
+      if (
+        refresh.kind !== "updated_v2" &&
+        refresh.kind !== "updated_v1_fallback"
+      ) {
+        throw new Error(`Não foi possível atualizar a apresentação: ${refresh.kind}.`);
+      }
+
+      return { kind: advanced ? "updated" : "already_updated" };
+    } catch (error) {
+      rollback();
+      if (error instanceof DenunciaServiceRefreshError) {
+        dependencies.logger?.error(
+          "[DENUNCIA-REFRESH] falha",
+          denunciaServiceRefreshErrorMetadata(error),
+        );
+      }
+      throw error;
+    }
   });
 }
 
@@ -311,6 +395,7 @@ export function createDenunciasStatusServer(options: DenunciasStatusServerOption
   const logger = options.logger ?? console;
   const dependencies: DenunciasStatusDependencies = {
     assignmentStore: options.assignmentStore,
+    reportStore: options.reportStore,
     fetchChannel: options.fetchChannel ?? (options.client ? defaultFetchChannel(options.client) : undefined),
     logger,
     serialize: options.serialize,

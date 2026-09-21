@@ -16,6 +16,9 @@ const context = {
   ticketChannelId: "channel-1",
   guildId: "guild-1",
   authorId: "author-1",
+  involved: "123 / Jogador",
+  approximateDate: "10/09/2026 por volta das 22h",
+  description: "Descrição clara do ocorrido",
 };
 const secret = "segredo-que-nao-pode-vazar";
 

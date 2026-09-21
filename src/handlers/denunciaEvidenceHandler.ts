@@ -1,9 +1,5 @@
 import {
-  ActionRowBuilder,
-  ButtonBuilder,
   ButtonInteraction,
-  ButtonStyle,
-  EmbedBuilder,
   Message,
   MessageFlags,
 } from "discord.js";
@@ -13,8 +9,14 @@ import {
   NewDenunciaEvidence,
 } from "../data/denunciaEvidenceStore.js";
 import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
+import {
+  buildDenunciaEvidenceFinalizedMessage,
+} from "../utils/denunciaEvidenceView.js";
 
-const FINALIZE_PREFIX = "denuncia_evidence:finalize:";
+export {
+  buildDenunciaEvidenceCollectionMessage,
+} from "../utils/denunciaEvidenceView.js";
+
 const finalizePattern = /^denuncia_evidence:finalize:([A-Za-z0-9-]{1,128})$/;
 const videoExtensions = new Set([
   "3gp", "avi", "flv", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "webm", "wmv",
@@ -41,32 +43,6 @@ export interface EvidenceMessageInput {
   authorId: string;
   content: string;
   attachments: EvidenceAttachmentInput[];
-}
-
-export function buildDenunciaEvidenceCollectionMessage(reportId: string) {
-  const embed = new EmbedBuilder()
-    .setTitle("Envio de provas")
-    .setDescription(
-      "Sua denúncia foi registrada com sucesso.\n\n" +
-      "Agora envie neste canal todas as provas relacionadas ao ocorrido.\n\n" +
-      "• Prints e imagens podem ser enviados diretamente neste ticket.\n" +
-      "• Vídeos ou gravações devem ser enviados por link, usando serviços como Medal, YouTube, Streamable ou Google Drive.\n" +
-      "• Você pode enviar quantas mensagens forem necessárias.\n\n" +
-      "Quando terminar, clique em “Finalizar envio de provas”.\n\n" +
-      "⚠️ É necessário enviar pelo menos uma prova válida para que a denúncia possa ser analisada.",
-    )
-    .setColor(0xFEE75C);
-
-  const button = new ButtonBuilder()
-    .setCustomId(`${FINALIZE_PREFIX}${reportId}`)
-    .setLabel("Finalizar envio de provas")
-    .setEmoji("✅")
-    .setStyle(ButtonStyle.Success);
-
-  return {
-    embeds: [embed],
-    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)],
-  };
 }
 
 export function extractHttpUrls(content: string): string[] {
@@ -284,6 +260,10 @@ async function ephemeral(interaction: ButtonInteraction, content: string): Promi
 
 export async function handleDenunciaEvidenceFinalizeButton(
   interaction: ButtonInteraction,
+  dependencies: {
+    evidenceStore?: DenunciaEvidenceStore;
+    assignmentStore?: Pick<typeof serviceAssignmentStore, "getByChannelId">;
+  } = {},
 ): Promise<void> {
   const match = finalizePattern.exec(interaction.customId);
   if (!match) return;
@@ -300,7 +280,7 @@ export async function handleDenunciaEvidenceFinalizeButton(
     guildId: interaction.guildId,
     userId: interaction.user.id,
     messageId: interaction.message.id,
-  });
+  }, dependencies);
   if (result.kind === "invalid_context") {
     await ephemeral(interaction, "❌ Você não pode finalizar o envio de provas desta denúncia.");
     return;
@@ -318,13 +298,9 @@ export async function handleDenunciaEvidenceFinalizeButton(
     return;
   }
 
-  const finalizedEmbed = new EmbedBuilder()
-    .setTitle("✅ Provas finalizadas")
-    .setDescription(
-      `Foram recebidas ${result.evidenceCount} evidências para esta denúncia.\n\n` +
-      "O material está pronto para ser encaminhado à equipe responsável.",
-    )
-    .setColor(0x57F287);
-
-  await interaction.update({ embeds: [finalizedEmbed], components: [] });
+  await interaction.update({
+    ...buildDenunciaEvidenceFinalizedMessage(result.evidenceCount),
+    content: null,
+    embeds: [],
+  });
 }

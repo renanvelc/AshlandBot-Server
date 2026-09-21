@@ -17,7 +17,7 @@ import { ticketRankingStore } from "../data/ticketRanking.js";
 import { canManageTickets } from "../utils/staff.js";
 import { canCloseAllowlist } from "../utils/allowlistVisibility.js";
 import { cleanupAllowlistInProgressRole } from "../utils/allowlistRoles.js";
-import { enqueueServiceAction } from "./serviceAssignmentHandler.js";
+import { enqueueServiceAction } from "../services/serviceActionQueue.js";
 
 type CloseReservation =
   | { reserved: false; error: string }
