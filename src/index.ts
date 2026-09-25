@@ -22,6 +22,7 @@ import {
 } from "./utils/botPresence.js";
 import { setupRulesCommand } from "./commands/setupRules.js";
 import { sendTicketCommand } from "./commands/sendTicket.js";
+import { sendAllowlistCommand } from "./commands/sendAllowlist.js";
 import { propostaCommand } from "./commands/proposta.js";
 import { handleMessageCreate } from "./events/messageCreate.js";
 import { sugestoesCommand } from "./commands/sugestoes.js";
@@ -108,6 +109,7 @@ async function registerCommands() {
     rankingResetCommand.data.toJSON(),
     setupRulesCommand.data.toJSON(),
     sendTicketCommand.data.toJSON(),
+    sendAllowlistCommand.data.toJSON(),
     propostaCommand.data.toJSON(),
     sugestoesCommand.data.toJSON(),
     adicionarDenunciadoCommand.data.toJSON(),

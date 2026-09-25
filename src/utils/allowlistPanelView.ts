@@ -28,21 +28,23 @@ export function buildAllowlistPanelMessage(): AllowlistPanelMessage {
 
   const container = new ContainerBuilder()
     .setAccentColor(ASHLAND_COLORS.primary)
-    .addTextDisplayComponents(buildV2Title("Sistema de Allowlist"))
+    .addTextDisplayComponents(buildV2Title("Bem-vindo(a) a Ashland!"))
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        "Bem-vindo ao sistema de Allowlist do servidor.\n\n" +
-          "Para iniciar sua solicitação, clique no botão abaixo e siga todas as etapas solicitadas.",
+        "Sua história na cidade começa por aqui.\n\n" +
+          "Para fazer parte de Ashland, você deverá concluir nossa Allowlist. " +
+          "Clique no botão abaixo para iniciar e siga as etapas apresentadas.",
       ),
     )
     .addSeparatorComponents(buildV2Separator())
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
         "**Antes de começar:**\n" +
-          "• Tenha atenção ao preencher seus dados.\n" +
-          "• Responda todas as perguntas corretamente.\n" +
-          "• Evite sair durante o processo.\n" +
-          "• Leia atentamente cada instrução.",
+          "• Reserve alguns minutos para concluir o processo.\n" +
+          "• Responda às perguntas com atenção.\n" +
+          "• Evite sair enquanto estiver realizando a Allowlist.\n" +
+          "• Leia cada instrução antes de continuar.\n\n" +
+          "**Boa sorte. Nos vemos na cidade!**",
       ),
     )
     .addSeparatorComponents(buildV2Separator())

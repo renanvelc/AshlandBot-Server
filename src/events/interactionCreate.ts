@@ -28,6 +28,7 @@ import { rankingCommand } from "../commands/ranking.js";
 import { handleRankingResetButton, rankingResetCommand } from "../commands/rankingReset.js";
 import { setupRulesCommand } from "../commands/setupRules.js";
 import { sendTicketCommand } from "../commands/sendTicket.js";
+import { sendAllowlistCommand } from "../commands/sendAllowlist.js";
 import { propostaCommand } from "../commands/proposta.js";
 import { handlePropostaButton, handlePropostaModal } from "../handlers/propostaHandler.js";
 import {
@@ -65,6 +66,7 @@ commands.set(rankingCommand.data.name, rankingCommand);
 commands.set(rankingResetCommand.data.name, rankingResetCommand);
 commands.set(setupRulesCommand.data.name, setupRulesCommand);
 commands.set(sendTicketCommand.data.name, sendTicketCommand);
+commands.set(sendAllowlistCommand.data.name, sendAllowlistCommand);
 commands.set(propostaCommand.data.name, propostaCommand);
 commands.set(sugestoesCommand.data.name, sugestoesCommand);
 commands.set(adicionarDenunciadoCommand.data.name, adicionarDenunciadoCommand);

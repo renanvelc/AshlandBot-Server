@@ -71,8 +71,16 @@ test("painel público da Allowlist usa exclusivamente Components V2", () => {
   assert.equal(rows[0].components[0].custom_id, "allowlist_open");
   assert.equal(rows[0].components[0].label, "Iniciar Allowlist");
   assert.equal(rows[0].components[0].emoji.name, "📋");
-  assert.match(allText(container), /Sistema de Allowlist/);
-  assert.match(allText(container), /Antes de começar/);
+  const text = allText(container);
+  assert.match(text, /Bem-vindo(a) a Ashland!/);
+  assert.match(text, /Sua história na cidade começa por aqui/);
+  assert.match(text, /Para fazer parte de Ashland, você deverá concluir nossa Allowlist/);
+  assert.match(text, /Reserve alguns minutos para concluir o processo/);
+  assert.match(text, /Responda às perguntas com atenção/);
+  assert.match(text, /Evite sair enquanto estiver realizando a Allowlist/);
+  assert.match(text, /Leia cada instrução antes de continuar/);
+  assert.match(text, /Boa sorte\. Nos vemos na cidade!/);
+  assert.doesNotMatch(text, /Sistema de Allowlist/);
 });
 
 test("mensagem principal preserva dados, instruções e ações dentro do Container", () => {
