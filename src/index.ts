@@ -24,7 +24,8 @@ import {
 import { setupRulesCommand } from "./commands/setupRules.js";
 import { sendTicketCommand } from "./commands/sendTicket.js";
 import { sendAllowlistCommand } from "./commands/sendAllowlist.js";
-import { propostaCommand } from "./commands/proposta.js";
+import { sendPropostaCommand } from "./commands/sendProposta.js";
+import { setupPropostaCommand } from "./commands/setupProposta.js";
 import { handleMessageCreate } from "./events/messageCreate.js";
 import { handleGuildMemberAdd } from "./events/guildMemberAdd.js";
 import { handleGuildMemberRemove } from "./events/guildMemberRemove.js";
@@ -116,7 +117,8 @@ async function registerCommands() {
     setupRulesCommand.data.toJSON(),
     sendTicketCommand.data.toJSON(),
     sendAllowlistCommand.data.toJSON(),
-    propostaCommand.data.toJSON(),
+    sendPropostaCommand.data.toJSON(),
+    setupPropostaCommand.data.toJSON(),
     sugestoesCommand.data.toJSON(),
     adicionarDenunciadoCommand.data.toJSON(),
   ];
