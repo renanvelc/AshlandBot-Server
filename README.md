@@ -45,6 +45,9 @@ Para uma instalação nova, copie `.env.example` para `.env` e preencha todas as
 
 - `DISCORD_TOKEN`: token secreto da aplicação Discord.
 - `CLIENT_ID` e `GUILD_ID`: IDs da aplicação e do servidor.
+- `VISITOR_ROLE_ID`: cargo Visitante atribuído automaticamente a usuários humanos quando entram no servidor.
+- `MEMBER_JOIN_LOG_CHANNEL_ID`: canal que recebe os registros de entrada de membros.
+- `MEMBER_LEAVE_LOG_CHANNEL_ID`: canal que recebe os registros de saída e o tempo de permanência dos membros.
 - `ADMIN_ROLE_IDS`: IDs de cargos da Staff, separados por vírgula.
 - `RANKING_RESET_ROLE_IDS`: cargos autorizados a usar `/ranking-reset`, separados por vírgula.
 - `TICKET_PANEL_CHANNEL_ID`: canal onde `/send-ticket` publica a Central de Atendimento.
@@ -55,6 +58,12 @@ Para uma instalação nova, copie `.env.example` para `.env` e preencha todas as
 - `LOG_CHANNEL_ID`: canal que recebe transcripts.
 - `ALLOWLIST_REVIEW_CHANNEL_ID`, `ALLOWLIST_ENTREVISTA_ROLE_ID`, `ALLOWLIST_APPROVED_CHANNEL_ID`, `ALLOWLIST_INTERVIEW_VOICE_CHANNEL_ID`: configuração do fluxo de Allowlist.
 - `GITBOOK_RULES_URL` e `RULES_CHANNEL_ID`: URL e canal usados por `/setuprules`.
+
+### Entrada e saída de membros
+
+Ative **Server Members Intent** no Discord Developer Portal para que o bot receba os eventos de entrada e saída. O bot precisa de `Manage Roles` e seu cargo mais alto deve permanecer acima do cargo configurado em `VISITOR_ROLE_ID`. Nos canais de log, conceda `View Channel` e `Send Messages`.
+
+Somente usuários humanos recebem o cargo Visitante. Entradas de bots e integrações continuam sendo registradas, mas nenhum cargo é atribuído a essas contas. O envio do log e a atribuição do cargo são independentes: a falha de uma operação não impede a outra.
 
 Se a aplicação Discord for transferida para outra conta, atualize `DISCORD_TOKEN` e `CLIENT_ID`; atualize `GUILD_ID`, canais, categorias e cargos apenas se o bot passar a atender outro servidor.
 

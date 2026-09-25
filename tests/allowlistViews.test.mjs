@@ -72,7 +72,7 @@ test("painel público da Allowlist usa exclusivamente Components V2", () => {
   assert.equal(rows[0].components[0].label, "Iniciar Allowlist");
   assert.equal(rows[0].components[0].emoji.name, "📋");
   const text = allText(container);
-  assert.match(text, /Bem-vindo(a) a Ashland!/);
+  assert.match(text, /Bem-vindo\(a\) a Ashland!/);
   assert.match(text, /Sua história na cidade começa por aqui/);
   assert.match(text, /Para fazer parte de Ashland, você deverá concluir nossa Allowlist/);
   assert.match(text, /Reserve alguns minutos para concluir o processo/);

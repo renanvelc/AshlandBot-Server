@@ -7,6 +7,7 @@ import {
   REST,
   Routes,
   Events,
+  Partials,
 } from "discord.js";
 
 import { setupTicketCommand } from "./commands/setupTicket.js";
@@ -25,6 +26,8 @@ import { sendTicketCommand } from "./commands/sendTicket.js";
 import { sendAllowlistCommand } from "./commands/sendAllowlist.js";
 import { propostaCommand } from "./commands/proposta.js";
 import { handleMessageCreate } from "./events/messageCreate.js";
+import { handleGuildMemberAdd } from "./events/guildMemberAdd.js";
+import { handleGuildMemberRemove } from "./events/guildMemberRemove.js";
 import { sugestoesCommand } from "./commands/sugestoes.js";
 import { adicionarDenunciadoCommand } from "./commands/adicionarDenunciado.js";
 import { startDenunciasStatusServer } from "./services/denunciasStatusBridgeServer.js";
@@ -34,6 +37,7 @@ import {
   startDenunciaEvidenceSourceServer,
   stopDenunciaEvidenceSourceServer,
 } from "./services/denunciaEvidenceSourceServer.js";
+import { hydrateGuildMemberCache } from "./services/guildMemberCacheHydration.js";
 
 // ==========================================
 // CONFIGURAÇÕES
@@ -83,9 +87,11 @@ const validGuildId: string = guildId;
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMembers,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
   ],
+  partials: [Partials.GuildMember],
 });
 
 // ==========================================
@@ -170,6 +176,16 @@ client.on(
   handleMessageCreate
 );
 
+client.on(
+  Events.GuildMemberAdd,
+  handleGuildMemberAdd,
+);
+
+client.on(
+  Events.GuildMemberRemove,
+  handleGuildMemberRemove,
+);
+
 // ==========================================
 // BOT ONLINE
 // ==========================================
@@ -185,6 +201,8 @@ client.once(
     if (enablePresence) {
       startRotatingPresence(client);
     }
+
+    await hydrateGuildMemberCache(bot, validGuildId);
 
     try {
 
