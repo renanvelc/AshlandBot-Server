@@ -74,7 +74,7 @@ function defaultAvatarUrl(userId: string): string {
   }
 }
 
-function safeAvatarUrl(userId: string, avatarUrl?: string | null): string {
+export function resolveMemberAvatarUrl(userId: string, avatarUrl?: string | null): string {
   if (avatarUrl) {
     try {
       const parsed = new URL(avatarUrl);
@@ -110,7 +110,7 @@ function buildMemberSection(
     )
     .setThumbnailAccessory(
       new ThumbnailBuilder()
-        .setURL(safeAvatarUrl(userId, avatarUrl))
+        .setURL(resolveMemberAvatarUrl(userId, avatarUrl))
         .setDescription(`Avatar de ${userId}`),
     );
 }

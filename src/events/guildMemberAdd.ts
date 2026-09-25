@@ -5,6 +5,10 @@ import {
   tryGetMemberAvatarUrl,
 } from "../utils/memberLogView.js";
 import { assignVisitorRole } from "../utils/visitorRole.js";
+import {
+  enforceMinimumAccountAge,
+  evaluateAccountAge,
+} from "../services/accountAgeProtection.js";
 
 export interface GuildMemberAddDependencies {
   assignRole?: typeof assignVisitorRole;
@@ -22,6 +26,41 @@ export async function handleGuildMemberAdd(
 
   const occurredAt = (dependencies.now ?? Date.now)();
   const sendLog = dependencies.sendLog ?? sendMemberLog;
+
+  if (!member.user.bot && !member.user.system) {
+    let accountAgeDecision;
+    try {
+      accountAgeDecision = evaluateAccountAge(
+        process.env.MIN_ACCOUNT_AGE_DAYS,
+        member.user.createdTimestamp,
+        occurredAt,
+      );
+    } catch (error) {
+      console.warn(
+        `[SEGURANÇA] Erro inesperado ao avaliar a idade da conta ${member.id}; entrada normal preservada:`,
+        error,
+      );
+    }
+
+    if (accountAgeDecision?.status === "blocked") {
+      try {
+        await enforceMinimumAccountAge(member, accountAgeDecision);
+      } catch (error) {
+        console.error(
+          `[SEGURANÇA] Falha inesperada após classificar ${member.id} abaixo da idade mínima:`,
+          error,
+        );
+      }
+      return;
+    }
+
+    if (accountAgeDecision?.status === "fail_safe") {
+      console.warn(
+        `[SEGURANÇA] Proteção de idade não aplicada a ${member.id} (${accountAgeDecision.reason}); entrada normal preservada.`,
+      );
+    }
+  }
+
   const tasks: Promise<unknown>[] = [
     sendLog(
       member.guild,

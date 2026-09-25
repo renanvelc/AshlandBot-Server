@@ -4,6 +4,7 @@ import {
   buildMemberLeaveLogMessage,
   tryGetMemberAvatarUrl,
 } from "../utils/memberLogView.js";
+import { accountAgeExitSuppressions } from "../utils/memberExitSuppression.js";
 
 export interface GuildMemberRemoveDependencies {
   sendLog?: typeof sendMemberLog;
@@ -17,6 +18,13 @@ export async function handleGuildMemberRemove(
 ): Promise<void> {
   const guildId = dependencies.guildId ?? process.env.GUILD_ID;
   if (!guildId || member.guild.id !== guildId) return;
+
+  if (accountAgeExitSuppressions.consume(member.guild.id, member.id)) {
+    console.log(
+      `[SEGURANÇA] Log normal de saída suprimido para ${member.id} após remoção por idade mínima.`,
+    );
+    return;
+  }
 
   const occurredAt = (dependencies.now ?? Date.now)();
   const sendLog = dependencies.sendLog ?? sendMemberLog;

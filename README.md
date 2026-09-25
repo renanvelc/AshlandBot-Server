@@ -48,6 +48,8 @@ Para uma instalação nova, copie `.env.example` para `.env` e preencha todas as
 - `VISITOR_ROLE_ID`: cargo Visitante atribuído automaticamente a usuários humanos quando entram no servidor.
 - `MEMBER_JOIN_LOG_CHANNEL_ID`: canal que recebe os registros de entrada de membros.
 - `MEMBER_LEAVE_LOG_CHANNEL_ID`: canal que recebe os registros de saída e o tempo de permanência dos membros.
+- `MIN_ACCOUNT_AGE_DAYS`: idade mínima da conta Discord, em dias, para completar a entrada. Use `0` para desativar efetivamente a restrição; valores ausentes, vazios, inválidos ou negativos preservam a entrada normal por segurança.
+- `SECURITY_LOG_CHANNEL_ID`: canal que recebe os registros de contas abaixo da idade mínima e o resultado da DM e da remoção.
 - `ADMIN_ROLE_IDS`: IDs de cargos da Staff, separados por vírgula.
 - `RANKING_RESET_ROLE_IDS`: cargos autorizados a usar `/ranking-reset`, separados por vírgula.
 - `TICKET_PANEL_CHANNEL_ID`: canal onde `/send-ticket` publica a Central de Atendimento.
@@ -64,6 +66,8 @@ Para uma instalação nova, copie `.env.example` para `.env` e preencha todas as
 Ative **Server Members Intent** no Discord Developer Portal para que o bot receba os eventos de entrada e saída. O bot precisa de `Manage Roles` e seu cargo mais alto deve permanecer acima do cargo configurado em `VISITOR_ROLE_ID`. Nos canais de log, conceda `View Channel` e `Send Messages`.
 
 Somente usuários humanos recebem o cargo Visitante. Entradas de bots e integrações continuam sendo registradas, mas nenhum cargo é atribuído a essas contas. O envio do log e a atribuição do cargo são independentes: a falha de uma operação não impede a outra.
+
+Contas humanas abaixo de `MIN_ACCOUNT_AGE_DAYS` recebem uma tentativa de aviso por DM e são removidas sem banimento. Contas com exatamente o limite configurado são aceitas. A comparação usa o tempo exato em milissegundos, sem arredondar dias. Configure no canal de segurança as mesmas permissões de visualização e envio usadas pelos demais canais de log.
 
 Se a aplicação Discord for transferida para outra conta, atualize `DISCORD_TOKEN` e `CLIENT_ID`; atualize `GUILD_ID`, canais, categorias e cargos apenas se o bot passar a atender outro servidor.
 

@@ -16,7 +16,7 @@ export async function sendMemberLog(
   guild: Guild,
   channelId: string | undefined,
   payload: MemberLogMessage,
-  logKind: "entrada" | "saída",
+  logKind: "entrada" | "saída" | "segurança",
 ): Promise<MemberLogSendResult> {
   if (!channelId) {
     console.warn(`[MEMBROS] Canal de log de ${logKind} não foi configurado.`);
