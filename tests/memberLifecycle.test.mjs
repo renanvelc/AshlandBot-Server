@@ -95,8 +95,8 @@ function inspectV2(payload) {
 
 function thumbnailUrl(payload) {
   const container = payload.components[0].toJSON();
-  const section = container.components.find(({ type }) => type === ComponentType.Section);
-  return section.accessory.media.url;
+  const gallery = container.components.find(({ type }) => type === ComponentType.MediaGallery);
+  return gallery.items[0].media.url;
 }
 
 async function withMemberEnvironment(action) {
@@ -261,17 +261,15 @@ test("view de entrada usa Components V2, avatar, cor verde e não permite ping",
   });
   const text = inspectV2(payload);
   const container = payload.components[0].toJSON();
-  const section = container.components.find(({ type }) => type === ComponentType.Section);
+  const gallery = container.components.find(({ type }) => type === ComponentType.MediaGallery);
   assert.equal(container.accent_color, 0x57f287);
-  assert.equal(section.accessory.type, ComponentType.Thumbnail);
-  assert.equal(section.accessory.media.url, avatarUrl);
+  assert.equal(gallery.items.length, 1);
+  assert.equal(gallery.items[0].media.url, avatarUrl);
   assert.match(text, /Membro entrou no servidor/);
   assert.doesNotMatch(text, /Boas-vindas/);
   assert.doesNotMatch(text, /Ashland • Registro de membros/);
   assert.doesNotMatch(text, /Ashland • Member Logs/);
-  assert.doesNotMatch(text, new RegExp(`<@${USER_ID}>`));
-  assert.match(text, /Ash Player/);
-  assert.match(text, /ash\\_player/);
+  assert.match(text, new RegExp(`<@${USER_ID}>`));
   assert.match(text, new RegExp(USER_ID));
   assert.match(text, new RegExp(`<t:${Math.floor(CREATED_AT / 1_000)}:F>`));
   assert.match(text, new RegExp(`<t:${Math.floor(CREATED_AT / 1_000)}:R>`));
@@ -279,7 +277,7 @@ test("view de entrada usa Components V2, avatar, cor verde e não permite ping",
   assert.match(text, new RegExp(`<t:${Math.floor(NOW / 1_000)}:R>`));
 });
 
-test("views usam avatar padrão seguro e evitam identificação duplicada", () => {
+test("views usam avatar padrão seguro e mencionam o membro pelo ID", () => {
   const payload = buildMemberJoinLogMessage({
     userId: USER_ID,
     username: "same_name",
@@ -288,11 +286,10 @@ test("views usam avatar padrão seguro e evitam identificação duplicada", () =
     occurredAt: NOW,
   });
   const container = payload.components[0].toJSON();
-  const section = container.components.find(({ type }) => type === ComponentType.Section);
-  assert.match(section.accessory.media.url, /^https:\/\/cdn\.discordapp\.com\/embed\/avatars\/[0-5]\.png$/);
+  const gallery = container.components.find(({ type }) => type === ComponentType.MediaGallery);
+  assert.match(gallery.items[0].media.url, /^https:\/\/cdn\.discordapp\.com\/embed\/avatars\/[0-5]\.png$/);
   const text = inspectV2(payload);
-  assert.doesNotMatch(text, /@same\\_name\s*[·•]\s*@same\\_name/);
-  assert.match(text, /\*\*Membro\*\*\n@same\\_name/);
+  assert.match(text, new RegExp(`\\*\\*Membro\\*\\*\\n<@${USER_ID}>`));
 });
 
 function createLogGuild({
@@ -436,13 +433,13 @@ test("view de saída usa avatar, cor vermelha, timestamps e permanência", () =>
   });
   const text = inspectV2(payload);
   const container = payload.components[0].toJSON();
-  const section = container.components.find(({ type }) => type === ComponentType.Section);
+  const gallery = container.components.find(({ type }) => type === ComponentType.MediaGallery);
   assert.equal(container.accent_color, 0xed4245);
-  assert.equal(section.accessory.type, ComponentType.Thumbnail);
-  assert.equal(section.accessory.media.url, avatarUrl);
+  assert.equal(gallery.items.length, 1);
+  assert.equal(gallery.items[0].media.url, avatarUrl);
   assert.match(text, /Membro saiu do servidor/);
   assert.match(text, /\*\*Membro\*\*/);
-  assert.match(text, /Ash Player/);
+  assert.match(text, new RegExp(`<@${USER_ID}>`));
   assert.match(text, new RegExp(USER_ID));
   assert.match(text, /Aproximadamente 2 dias e 3 horas\./);
   assert.match(text, new RegExp(`<t:${Math.floor(joinedTimestamp / 1_000)}:F>`));

@@ -1,10 +1,9 @@
 import {
   ContainerBuilder,
-  escapeMarkdown,
+  MediaGalleryBuilder,
+  MediaGalleryItemBuilder,
   MessageFlags,
-  SectionBuilder,
   TextDisplayBuilder,
-  ThumbnailBuilder,
   type User,
 } from "discord.js";
 import {
@@ -53,17 +52,6 @@ function discordTimestamp(timestamp: number, style: "F" | "R" = "F"): string {
   return `<t:${Math.floor(timestamp / 1_000)}:${style}>`;
 }
 
-function memberName(username: string, displayName?: string): string {
-  const safeUsername = escapeMarkdown(username);
-  const safeDisplayName = displayName ? escapeMarkdown(displayName) : undefined;
-
-  if (safeDisplayName && safeDisplayName !== safeUsername) {
-    return `${safeDisplayName} (@${safeUsername})`;
-  }
-
-  return `@${safeUsername}`;
-}
-
 function defaultAvatarUrl(userId: string): string {
   try {
     const index = Number((BigInt(userId) >> 22n) % 6n);
@@ -96,18 +84,15 @@ export function tryGetMemberAvatarUrl(
   }
 }
 
-function buildMemberSection(
-  heading: string,
+function buildMemberAvatarGallery(
   userId: string,
   avatarUrl?: string | null,
-): SectionBuilder {
-  return new SectionBuilder()
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${heading}`))
-    .setThumbnailAccessory(
-      new ThumbnailBuilder()
-        .setURL(resolveMemberAvatarUrl(userId, avatarUrl))
-        .setDescription(`Avatar de ${userId}`),
-    );
+): MediaGalleryBuilder {
+  return new MediaGalleryBuilder().addItems(
+    new MediaGalleryItemBuilder()
+      .setURL(resolveMemberAvatarUrl(userId, avatarUrl))
+      .setDescription(`Avatar de ${userId}`),
+  );
 }
 
 function formatDisplayedDuration(duration: string): string {
@@ -149,17 +134,17 @@ export function formatMemberStayDuration(
 export function buildMemberJoinLogMessage(data: MemberJoinLogData): MemberLogMessage {
   const container = new ContainerBuilder()
     .setAccentColor(ASHLAND_COLORS.success)
-    .addSectionComponents(
-      buildMemberSection(
-        "Membro entrou no servidor",
-        data.userId,
-        data.avatarUrl,
-      ),
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent("## Membro entrou no servidor"),
     )
+    .addMediaGalleryComponents(buildMemberAvatarGallery(
+      data.userId,
+      data.avatarUrl,
+    ))
     .addSeparatorComponents(buildV2Separator())
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `**Membro**\n${memberName(data.username, data.displayName)}\n\n` +
+        `**Membro**\n<@${data.userId}>\n\n` +
           `**ID do Discord**\n\`${data.userId}\`\n\n` +
           `**Conta criada**\n${discordTimestamp(data.createdTimestamp)} (${discordTimestamp(data.createdTimestamp, "R")})\n\n` +
           `**Entrada no servidor**\n${discordTimestamp(data.occurredAt)} (${discordTimestamp(data.occurredAt, "R")})`,
@@ -183,17 +168,17 @@ export function buildMemberLeaveLogMessage(data: MemberLeaveLogData): MemberLogM
 
   const container = new ContainerBuilder()
     .setAccentColor(ASHLAND_COLORS.error)
-    .addSectionComponents(
-      buildMemberSection(
-        "Membro saiu do servidor",
-        data.userId,
-        data.avatarUrl,
-      ),
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent("## Membro saiu do servidor"),
     )
+    .addMediaGalleryComponents(buildMemberAvatarGallery(
+      data.userId,
+      data.avatarUrl,
+    ))
     .addSeparatorComponents(buildV2Separator())
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `**Membro**\n${memberName(data.username, data.displayName)}\n\n` +
+        `**Membro**\n<@${data.userId}>\n\n` +
           `**ID do Discord**\n\`${data.userId}\`\n\n` +
           `**Entrada no servidor**\n${joinedAt}\n\n` +
           `**Tempo no servidor**\n${duration}\n\n` +
