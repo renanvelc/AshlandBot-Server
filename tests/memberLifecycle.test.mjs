@@ -265,10 +265,11 @@ test("view de entrada usa Components V2, avatar, cor verde e não permite ping",
   assert.equal(container.accent_color, 0x57f287);
   assert.equal(section.accessory.type, ComponentType.Thumbnail);
   assert.equal(section.accessory.media.url, avatarUrl);
-  assert.match(text, /Ashland • Registro de membros/);
   assert.match(text, /Membro entrou no servidor/);
-  assert.match(text, /Ashland • Member Logs/);
-  assert.match(text, new RegExp(`<@${USER_ID}>`));
+  assert.doesNotMatch(text, /Boas-vindas/);
+  assert.doesNotMatch(text, /Ashland • Registro de membros/);
+  assert.doesNotMatch(text, /Ashland • Member Logs/);
+  assert.doesNotMatch(text, new RegExp(`<@${USER_ID}>`));
   assert.match(text, /Ash Player/);
   assert.match(text, /ash\\_player/);
   assert.match(text, new RegExp(USER_ID));
@@ -439,8 +440,8 @@ test("view de saída usa avatar, cor vermelha, timestamps e permanência", () =>
   assert.equal(container.accent_color, 0xed4245);
   assert.equal(section.accessory.type, ComponentType.Thumbnail);
   assert.equal(section.accessory.media.url, avatarUrl);
-  assert.match(text, /Ashland • Registro de membros/);
   assert.match(text, /Membro saiu do servidor/);
+  assert.match(text, /\*\*Membro\*\*/);
   assert.match(text, /Ash Player/);
   assert.match(text, new RegExp(USER_ID));
   assert.match(text, /Aproximadamente 2 dias e 3 horas\./);
@@ -448,7 +449,8 @@ test("view de saída usa avatar, cor vermelha, timestamps e permanência", () =>
   assert.match(text, new RegExp(`<t:${Math.floor(joinedTimestamp / 1_000)}:R>`));
   assert.match(text, new RegExp(`<t:${Math.floor(NOW / 1_000)}:F>`));
   assert.match(text, new RegExp(`<t:${Math.floor(NOW / 1_000)}:R>`));
-  assert.match(text, /Ashland • Member Logs/);
+  assert.doesNotMatch(text, /Ashland • Registro de membros/);
+  assert.doesNotMatch(text, /Ashland • Member Logs/);
 });
 
 test("cliente registra intent, partial e os dois eventos sem remover intents existentes", () => {

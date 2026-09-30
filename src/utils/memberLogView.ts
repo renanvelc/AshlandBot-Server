@@ -9,7 +9,6 @@ import {
 } from "discord.js";
 import {
   ASHLAND_COLORS,
-  buildV2AuxiliaryText,
   buildV2Separator,
 } from "./componentsV2.js";
 
@@ -99,15 +98,11 @@ export function tryGetMemberAvatarUrl(
 
 function buildMemberSection(
   heading: string,
-  introduction: string,
   userId: string,
   avatarUrl?: string | null,
 ): SectionBuilder {
   return new SectionBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(`## ${heading}`),
-      new TextDisplayBuilder().setContent(introduction),
-    )
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${heading}`))
     .setThumbnailAccessory(
       new ThumbnailBuilder()
         .setURL(resolveMemberAvatarUrl(userId, avatarUrl))
@@ -154,11 +149,9 @@ export function formatMemberStayDuration(
 export function buildMemberJoinLogMessage(data: MemberJoinLogData): MemberLogMessage {
   const container = new ContainerBuilder()
     .setAccentColor(ASHLAND_COLORS.success)
-    .addTextDisplayComponents(buildV2AuxiliaryText("Ashland • Registro de membros"))
     .addSectionComponents(
       buildMemberSection(
         "Membro entrou no servidor",
-        `Boas-vindas, <@${data.userId}>!`,
         data.userId,
         data.avatarUrl,
       ),
@@ -171,9 +164,7 @@ export function buildMemberJoinLogMessage(data: MemberJoinLogData): MemberLogMes
           `**Conta criada**\n${discordTimestamp(data.createdTimestamp)} (${discordTimestamp(data.createdTimestamp, "R")})\n\n` +
           `**Entrada no servidor**\n${discordTimestamp(data.occurredAt)} (${discordTimestamp(data.occurredAt, "R")})`,
       ),
-    )
-    .addSeparatorComponents(buildV2Separator())
-    .addTextDisplayComponents(buildV2AuxiliaryText("Ashland • Member Logs"));
+    );
 
   return {
     components: [container],
@@ -192,11 +183,9 @@ export function buildMemberLeaveLogMessage(data: MemberLeaveLogData): MemberLogM
 
   const container = new ContainerBuilder()
     .setAccentColor(ASHLAND_COLORS.error)
-    .addTextDisplayComponents(buildV2AuxiliaryText("Ashland • Registro de membros"))
     .addSectionComponents(
       buildMemberSection(
         "Membro saiu do servidor",
-        memberName(data.username, data.displayName),
         data.userId,
         data.avatarUrl,
       ),
@@ -204,14 +193,13 @@ export function buildMemberLeaveLogMessage(data: MemberLeaveLogData): MemberLogM
     .addSeparatorComponents(buildV2Separator())
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `**ID do Discord**\n\`${data.userId}\`\n\n` +
+        `**Membro**\n${memberName(data.username, data.displayName)}\n\n` +
+          `**ID do Discord**\n\`${data.userId}\`\n\n` +
           `**Entrada no servidor**\n${joinedAt}\n\n` +
           `**Tempo no servidor**\n${duration}\n\n` +
           `**Saída do servidor**\n${discordTimestamp(data.occurredAt)} (${discordTimestamp(data.occurredAt, "R")})`,
       ),
-    )
-    .addSeparatorComponents(buildV2Separator())
-    .addTextDisplayComponents(buildV2AuxiliaryText("Ashland • Member Logs"));
+    );
 
   return {
     components: [container],
