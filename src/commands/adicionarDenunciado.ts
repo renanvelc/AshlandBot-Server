@@ -3,26 +3,18 @@ import {
   ChatInputCommandInteraction,
   GuildMember,
   MessageFlags,
-  OverwriteType,
-  PermissionFlagsBits,
   SlashCommandBuilder,
-  TextChannel,
 } from "discord.js";
 import { serviceAssignmentStore } from "../data/serviceAssignmentStore.js";
 import {
   DenunciaAccusedIdentityResult,
   syncDenunciaAccusedIdentity,
 } from "../services/denunciasBridgeService.js";
+import { grantTicketParticipantAccess } from "../services/ticketParticipantService.js";
 
 export const DENUNCIA_PARTICIPANT_MANAGER_ROLE_IDS = [
   "1542750669520244836",
   "1548455499870113882",
-] as const;
-
-const PARTICIPANT_PERMISSIONS = [
-  PermissionFlagsBits.ViewChannel,
-  PermissionFlagsBits.SendMessages,
-  PermissionFlagsBits.ReadMessageHistory,
 ] as const;
 
 interface AddDenunciadoDependencies {
@@ -35,14 +27,6 @@ interface AddDenunciadoDependencies {
 export function canAddDenunciado(member: Pick<GuildMember, "roles">): boolean {
   return DENUNCIA_PARTICIPANT_MANAGER_ROLE_IDS.some((roleId) =>
     member.roles.cache.has(roleId),
-  );
-}
-
-function hasExplicitParticipantAccess(channel: TextChannel, memberId: string): boolean {
-  const overwrite = channel.permissionOverwrites.cache.get(memberId);
-  return Boolean(
-    overwrite?.type === OverwriteType.Member &&
-    PARTICIPANT_PERMISSIONS.every((permission) => overwrite.allow.has(permission)),
   );
 }
 
@@ -100,7 +84,11 @@ export const adicionarDenunciadoCommand = {
     }
 
     const selectedUser = interaction.options.getUser("membro", true);
-    if (selectedUser.bot || selectedUser.id === interaction.client.user.id) {
+    if (
+      selectedUser.bot ||
+      selectedUser.id === interaction.client.user.id ||
+      selectedUser.id === interaction.user.id
+    ) {
       await interaction.reply({
         content: "❌ Selecione um membro válido do servidor.",
         flags: MessageFlags.Ephemeral,
@@ -121,24 +109,14 @@ export const adicionarDenunciadoCommand = {
 
     const channel = interaction.channel;
     const logger = dependencies.logger ?? console;
-    const alreadyHadAccess = hasExplicitParticipantAccess(channel, targetMember.id);
-
-    if (!alreadyHadAccess) {
-      try {
-        await channel.permissionOverwrites.edit(
-          targetMember.id,
-          {
-            ViewChannel: true,
-            SendMessages: true,
-            ReadMessageHistory: true,
-          },
-          {
-            reason:
-              `Denunciado adicionado por ${interaction.user.tag} ` +
-              `(${interaction.user.id})`,
-          },
-        );
-      } catch (error) {
+    let alreadyHadAccess: boolean;
+    try {
+      ({ alreadyHadAccess } = await grantTicketParticipantAccess(
+        channel,
+        targetMember.id,
+        `Denunciado adicionado por ${interaction.user.tag} (${interaction.user.id})`,
+      ));
+    } catch (error) {
         logger.error(
           "[ADICIONAR-DENUNCIADO] Falha ao aplicar overwrite individual.",
           {
@@ -154,7 +132,6 @@ export const adicionarDenunciadoCommand = {
           flags: MessageFlags.Ephemeral,
         });
         return;
-      }
     }
 
     const addedAt = (dependencies.now ?? (() => new Date()))().toISOString();

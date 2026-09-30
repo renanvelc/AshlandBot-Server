@@ -286,6 +286,12 @@ test("bot e membro indisponivel sao rejeitados", async () => {
   await execute(botHarness);
   assert.equal(botHarness.edits.length, 0);
 
+  const selfHarness = createHarness({
+    targetUser: { id: "executor-1", bot: false },
+  });
+  await execute(selfHarness);
+  assert.equal(selfHarness.edits.length, 0);
+
   const missingHarness = createHarness({ memberFetchFails: true });
   await execute(missingHarness);
   assert.equal(missingHarness.edits.length, 0);
