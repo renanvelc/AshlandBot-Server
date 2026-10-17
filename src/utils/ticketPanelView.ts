@@ -61,6 +61,11 @@ function buildTicketTypeMenuRow(): ActionRowBuilder<StringSelectMenuBuilder> {
         .setDescription("Dúvidas ou assuntos relacionados a doações")
         .setEmoji("💎")
         .setValue("doacoes"),
+      new StringSelectMenuOptionBuilder()
+        .setLabel("Ilegal")
+        .setDescription("Atendimento relacionado a assuntos ilegais")
+        .setEmoji("⚖️")
+        .setValue("ilegal"),
     );
 
   return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu);

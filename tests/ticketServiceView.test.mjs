@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  ButtonStyle,
   ComponentType,
   EmbedBuilder,
   MessageFlags,
@@ -94,6 +95,7 @@ test("todos os tipos comuns geram payload Components V2 sem content ou embeds", 
     "lore",
     "financeiro",
     "doacoes",
+    "ilegal",
   ]);
 
   for (const type of COMMON_TICKET_TYPES) {
@@ -102,13 +104,22 @@ test("todos os tipos comuns geram payload Components V2 sem content ou embeds", 
   assert.equal(isCommonTicketType("denuncia"), false);
 });
 
-test("botoes permanecem dentro do Container com customIds inalterados", () => {
+test("quatro botões permanecem na mesma Action Row dentro do Container", () => {
   const { actionRow } = inspect(buildTicketServiceMessage(viewData()));
 
   assert.deepEqual(
     actionRow.components.map(({ custom_id }) => custom_id),
-    ["ticket_claim", "ticket_transfer", "ticket_close"],
+    ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_close"],
   );
+  assert.deepEqual(
+    actionRow.components.map(({ style }) => style),
+    Array(4).fill(ButtonStyle.Secondary),
+  );
+  assert.deepEqual(
+    actionRow.components.map(({ emoji }) => emoji.name),
+    ["✋", "➡️", "🔔", "🔒"],
+  );
+  assert.equal(actionRow.components[2].label, "Notificar player");
 });
 
 test("hierarquia visual separa introdução, formulário, estado e ações", () => {
@@ -192,6 +203,12 @@ test("view representa estados inicial, assumido, encaminhado e reassumido", () =
   });
   assert.match(inspect(reclaimed).state, new RegExp(`<@${NEXT_STAFF}>`));
   assert.match(inspect(reclaimed).state, new RegExp(`<@&${AREA}>`));
+  for (const payload of [initial, claimed, routed, reclaimed]) {
+    assert.deepEqual(
+      inspect(payload).actionRow.components.map(({ custom_id }) => custom_id),
+      ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_close"],
+    );
+  }
 });
 
 test("ticket comum V1 é convertido usando embed apenas como conteúdo imutável", () => {
@@ -223,6 +240,7 @@ test("ticket comum V1 é convertido usando embed apenas como conteúdo imutável
   assert.equal(result.text.some((content) => content.includes("valor visual antigo")), false);
   assert.match(result.state, new RegExp(`<@${STAFF}>`));
   assert.match(result.state, new RegExp(`<@&${AREA}>`));
+  assert.equal(result.actionRow.components[2].custom_id, "ticket_notify");
 });
 
 test("conversão V1 limpa o legado antes do payload V2 sem perder os dados", async () => {
@@ -309,11 +327,13 @@ test("estado persistido suporta encaminhar e assumir novamente mantendo área", 
       channelId,
       guildId: `guild-${suffix}`,
       serviceKind: "ticket",
-      ticketType: "suporte",
-      originalChannelName: `suporte-user-${suffix}`,
+      ticketType: "ilegal",
+      requesterUserId: REQUESTER,
+      originalChannelName: `ilegal-user-${suffix}`,
       mainMessageId,
     });
     assert.equal(registered.mainMessageId, mainMessageId);
+    assert.equal(registered.requesterUserId, REQUESTER);
 
     const claimed = serviceAssignmentStore.claim(channelId, STAFF, null);
     assert.equal(claimed.changed, true);
@@ -327,6 +347,12 @@ test("estado persistido suporta encaminhar e assumir novamente mantendo área", 
     assert.equal(reclaimed.assignment.assignedStaffId, NEXT_STAFF);
     assert.equal(reclaimed.assignment.assignedRoleId, AREA);
     assert.equal(reclaimed.assignment.mainMessageId, mainMessageId);
+    assert.equal(reclaimed.assignment.requesterUserId, REQUESTER);
+
+    const closing = serviceAssignmentStore.beginClosing(channelId, NEXT_STAFF);
+    assert.equal(closing.changed, true);
+    assert.equal(closing.assignment.requesterUserId, REQUESTER);
+    assert.equal(serviceAssignmentStore.cancelClosing(channelId, NEXT_STAFF), true);
   } finally {
     serviceAssignmentStore.remove(channelId);
   }

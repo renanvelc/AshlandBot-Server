@@ -21,9 +21,15 @@ import {
 } from "./denunciaServiceSnapshot.js";
 import { enqueueServiceAction } from "./serviceActionQueue.js";
 
-const EXPECTED_BUTTON_IDS = new Set([
+const LEGACY_BUTTON_IDS = new Set([
   "ticket_claim",
   "ticket_transfer",
+  "ticket_close",
+]);
+const CURRENT_BUTTON_IDS = new Set([
+  "ticket_claim",
+  "ticket_transfer",
+  "ticket_notify",
   "ticket_close",
 ]);
 
@@ -212,8 +218,9 @@ function collectCustomIds(component: unknown): string[] {
 
 function hasExpectedButtons(components: readonly unknown[]): boolean {
   const ids = new Set(components.flatMap(collectCustomIds));
-  return ids.size === EXPECTED_BUTTON_IDS.size &&
-    [...EXPECTED_BUTTON_IDS].every((id) => ids.has(id));
+  const matches = (expected: ReadonlySet<string>) =>
+    ids.size === expected.size && [...expected].every((id) => ids.has(id));
+  return matches(LEGACY_BUTTON_IDS) || matches(CURRENT_BUTTON_IDS);
 }
 
 export function detectDenunciaServiceMessageKind(

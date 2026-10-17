@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ComponentType, MessageFlags } from "discord.js";
-import { createDenunciaModal, handleInteraction } from "../dist/events/interactionCreate.js";
+import {
+  ButtonStyle,
+  ComponentType,
+  MessageFlags,
+  PermissionFlagsBits,
+} from "discord.js";
+import {
+  createDenunciaModal,
+  createIlegalModal,
+  handleInteraction,
+} from "../dist/events/interactionCreate.js";
 import {
   handleDenunciaConfirmationButton,
   requestDenunciaConfirmation,
@@ -11,6 +20,7 @@ import {
   buildDenunciaReportRegistrationInput,
   buildInitialDenunciaDataFields,
   createTicket,
+  ILEGAL_TICKET_CATEGORY_ID,
 } from "../dist/handlers/ticketHandler.js";
 import { INITIAL_TICKET_ROLE_IDS } from "../dist/utils/ticketVisibility.js";
 
@@ -49,6 +59,27 @@ test("modal de denúncia possui exatamente os três campos obrigatórios", () =>
   );
   assert.equal(inputs.every(({ required }) => required === true), true);
   assert.equal(inputs.some(({ custom_id }) => custom_id === "denuncia_evidence"), false);
+});
+
+test("seleção Ilegal abre o formulário comum com assunto e descrição", async () => {
+  const shownModals = [];
+  const interaction = {
+    customId: "ticket_type",
+    values: ["ilegal"],
+    isStringSelectMenu: () => true,
+    async showModal(modal) { shownModals.push(modal.toJSON()); },
+  };
+
+  await handleInteraction(interaction);
+
+  assert.equal(shownModals.length, 1);
+  assert.deepEqual(shownModals[0], createIlegalModal().toJSON());
+  assert.equal(shownModals[0].custom_id, "ticket_modal_ilegal");
+  assert.deepEqual(
+    shownModals[0].components.flatMap((row) => row.components)
+      .map(({ custom_id }) => custom_id),
+    ["ilegal_subject", "ilegal_description"],
+  );
 });
 
 test("submissão sem evidence mantém a confirmação ephemeral e pode ser cancelada", async () => {
@@ -187,6 +218,7 @@ function creationHarness({ failMainSend = false } = {}) {
   const collectionMessages = [];
   const bridgeCalls = [];
   const replies = [];
+  const channelCreates = [];
   const channel = {
     id: "423456789012345678",
     toString: () => "<#423456789012345678>",
@@ -200,6 +232,7 @@ function creationHarness({ failMainSend = false } = {}) {
   };
   const interaction = {
     deferred: true,
+    user: { id: "223456789012345678" },
     member: {
       id: "223456789012345678",
       displayName: "Denunciante Teste",
@@ -212,8 +245,9 @@ function creationHarness({ failMainSend = false } = {}) {
       roles: { everyone: { id: "123456789012345678" } },
       channels: {
         cache: { find: () => undefined, get: () => undefined },
-        async create() {
+        async create(options) {
           events.push("channel:create");
+          channelCreates.push(options);
           return channel;
         },
       },
@@ -260,6 +294,7 @@ function creationHarness({ failMainSend = false } = {}) {
     collectionMessages,
     bridgeCalls,
     replies,
+    channelCreates,
   };
 }
 
@@ -273,6 +308,107 @@ async function withDenunciaCategory(action) {
     else process.env.DENUNCIA_TICKET_CATEGORY_ID = previous;
   }
 }
+
+test("todos os tickets comuns persistem o autor original da interação", async () => {
+  const categoryVariables = {
+    suporte: "SUPPORT_TICKET_CATEGORY_ID",
+    bugs: "BUGS_TICKET_CATEGORY_ID",
+    eventos: "EVENTOS_TICKET_CATEGORY_ID",
+    creators: "CREATORS_TICKET_CATEGORY_ID",
+    lore: "LORE_TICKET_CATEGORY_ID",
+    financeiro: "FINANCEIRO_TICKET_CATEGORY_ID",
+    doacoes: "DOACOES_TICKET_CATEGORY_ID",
+    ilegal: null,
+  };
+  const previousValues = Object.fromEntries(
+    [...Object.values(categoryVariables).filter(Boolean), "GLOBAL_TICKET_ROLE_IDS"]
+      .map((name) => [name, process.env[name]]),
+  );
+
+  try {
+    process.env.GLOBAL_TICKET_ROLE_IDS = "1520917936888352828";
+    for (const [type, variable] of Object.entries(categoryVariables)) {
+      if (variable) process.env[variable] = "723456789012345678";
+      const h = creationHarness();
+      await createTicket(
+        h.interaction,
+        type,
+        { subject: `Assunto ${type}`, description: `Descrição ${type}` },
+        { skipInitialDefer: true },
+        h.dependencies,
+      );
+
+      assert.equal(h.assignments.length, 1, type);
+      assert.equal(h.assignments[0].ticketType, type);
+      assert.equal(h.assignments[0].requesterUserId, h.interaction.user.id);
+      assert.equal(h.reports.length, 0);
+    }
+  } finally {
+    for (const [name, value] of Object.entries(previousValues)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
+test("ticket Ilegal usa categoria fixa, canal privado, autor persistido e painel V2", async () => {
+  const previousGlobalRoles = process.env.GLOBAL_TICKET_ROLE_IDS;
+  process.env.GLOBAL_TICKET_ROLE_IDS = "1520917936888352828";
+  const h = creationHarness();
+
+  try {
+    await createTicket(
+      h.interaction,
+      "ilegal",
+      { subject: "Organização", description: "Solicitação confidencial" },
+      { skipInitialDefer: true },
+      h.dependencies,
+    );
+  } finally {
+    if (previousGlobalRoles === undefined) delete process.env.GLOBAL_TICKET_ROLE_IDS;
+    else process.env.GLOBAL_TICKET_ROLE_IDS = previousGlobalRoles;
+  }
+
+  assert.equal(ILEGAL_TICKET_CATEGORY_ID, "1560795330646376549");
+  assert.equal(h.channelCreates.length, 1);
+  assert.equal(h.channelCreates[0].parent, ILEGAL_TICKET_CATEGORY_ID);
+  const overwrites = h.channelCreates[0].permissionOverwrites;
+  assert.deepEqual(overwrites.slice(0, 3).map(({ id }) => id), [
+    h.interaction.guild.roles.everyone.id,
+    h.interaction.client.user.id,
+    h.interaction.user.id,
+  ]);
+  assert.ok(overwrites[0].deny.includes(PermissionFlagsBits.ViewChannel));
+  assert.deepEqual(overwrites.slice(3).map(({ id }) => id), [
+    "1520917936888352828",
+    "1547745566291787868",
+    "1548456025508675697",
+  ]);
+  for (const roleId of ["1547745566291787868", "1548456025508675697"]) {
+    const roleOverwrite = overwrites.find(({ id }) => id === roleId);
+    assert.deepEqual(roleOverwrite.allow, [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory,
+    ]);
+    assert.equal(roleOverwrite.allow.includes(PermissionFlagsBits.ManageChannels), false);
+    assert.equal(roleOverwrite.allow.includes(PermissionFlagsBits.ManageRoles), false);
+  }
+
+  assert.equal(h.assignments[0].ticketType, "ilegal");
+  assert.equal(h.assignments[0].requesterUserId, h.interaction.user.id);
+  assert.equal(h.sends[0].flags, MessageFlags.IsComponentsV2);
+  const container = h.sends[0].components[0].toJSON();
+  const row = container.components.find(({ type }) => type === ComponentType.ActionRow);
+  assert.deepEqual(
+    row.components.map(({ style }) => style),
+    Array(4).fill(ButtonStyle.Secondary),
+  );
+  assert.deepEqual(
+    row.components.map(({ emoji }) => emoji.name),
+    ["✋", "➡️", "🔔", "🔒"],
+  );
+});
 
 test("createTicket envia denúncia principal diretamente em V2 e persiste o mesmo ID", async () => {
   await withDenunciaCategory(async () => {
@@ -302,7 +438,7 @@ test("createTicket envia denúncia principal diretamente em V2 e persiste o mesm
     );
     assert.deepEqual(
       actionRow.components.map(({ custom_id }) => custom_id),
-      ["ticket_claim", "ticket_transfer", "ticket_close"],
+      ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_close"],
     );
     const text = container.components
       .filter(({ type }) => type === ComponentType.TextDisplay)
@@ -340,6 +476,7 @@ test("createTicket envia denúncia principal diretamente em V2 e persiste o mesm
       "denuncia_evidence:finalize:report-v2",
     );
     assert.equal(h.assignments[0].mainMessageId, "523456789012345678");
+    assert.equal(h.assignments[0].requesterUserId, "223456789012345678");
     assert.equal(h.assignments[0].denunciaReportStatus, "OPEN");
     assert.equal(h.assignments[0].assignedRoleId, INITIAL_TICKET_ROLE_IDS.denuncia);
     assert.deepEqual(h.reports[0], {
@@ -351,6 +488,7 @@ test("createTicket envia denúncia principal diretamente em V2 e persiste o mesm
       approximateDate: `${formData.occurredAt} @here`,
       description: `${formData.description} 🔥`,
     });
+    assert.equal(h.assignments[0].requesterUserId, h.reports[0].authorId);
     assert.deepEqual(h.collectionMessages, [{
       reportId: "report-v2",
       channelId: "423456789012345678",

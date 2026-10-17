@@ -25,7 +25,7 @@ test("transcript mantém serialização existente de embed V1", () => {
 
 test("transcript extrai todo texto relevante do Container V2", () => {
   const payload = buildTicketServiceMessage({
-    type: "suporte",
+    type: "ilegal",
     requesterMention: "<@123456789012345678>",
     ticketData: {
       subject: "Problema de acesso",
@@ -36,7 +36,7 @@ test("transcript extrai todo texto relevante do Container V2", () => {
   });
   const content = extractTextDisplayContent(payload.components).join("\n");
 
-  assert.match(content, /Solicitação de Suporte/);
+  assert.match(content, /Atendimento Ilegal/);
   assert.match(content, /Problema de acesso/);
   assert.match(content, /Não consigo entrar no servidor/);
   assert.match(content, /<@223456789012345678>/);

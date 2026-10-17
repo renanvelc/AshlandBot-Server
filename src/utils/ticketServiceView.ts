@@ -24,6 +24,7 @@ export const COMMON_TICKET_TYPES = [
   "lore",
   "financeiro",
   "doacoes",
+  "ilegal",
 ] as const;
 
 export type CommonTicketType = (typeof COMMON_TICKET_TYPES)[number];
@@ -31,6 +32,7 @@ export type CommonTicketType = (typeof COMMON_TICKET_TYPES)[number];
 export const TICKET_SERVICE_BUTTON_IDS = {
   claim: "ticket_claim",
   route: "ticket_transfer",
+  notify: "ticket_notify",
   close: "ticket_close",
 } as const;
 
@@ -165,6 +167,13 @@ function ticketPresentation(
           "Sua solicitação relacionada a doações foi registrada e será analisada pela equipe responsável.",
         fields: commonFields(),
       };
+    case "ilegal":
+      return {
+        title: "Atendimento Ilegal",
+        introduction:
+          "Sua solicitação foi registrada e será analisada pela equipe responsável.",
+        fields: commonFields(),
+      };
   }
 }
 
@@ -231,21 +240,28 @@ function buildActionRow(assigned: boolean): ActionRowBuilder<ButtonBuilder> {
   const claimButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.claim)
     .setLabel(assigned ? "✓ Assumido" : "Assumir")
-    .setStyle(assigned ? ButtonStyle.Secondary : ButtonStyle.Success)
+    .setEmoji("✋")
+    .setStyle(ButtonStyle.Secondary)
     .setDisabled(assigned);
   const routeButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.route)
     .setLabel("Encaminhar")
-    .setStyle(ButtonStyle.Primary);
+    .setEmoji("➡️")
+    .setStyle(ButtonStyle.Secondary);
+  const notifyButton = new ButtonBuilder()
+    .setCustomId(TICKET_SERVICE_BUTTON_IDS.notify)
+    .setLabel("Notificar player")
+    .setEmoji("🔔")
+    .setStyle(ButtonStyle.Secondary);
   const closeButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.close)
     .setLabel("Fechar Ticket")
     .setEmoji("🔒")
-    .setStyle(ButtonStyle.Danger);
+    .setStyle(ButtonStyle.Secondary);
 
   return new ActionRowBuilder<ButtonBuilder>()
     .setId(120)
-    .addComponents(claimButton, routeButton, closeButton);
+    .addComponents(claimButton, routeButton, notifyButton, closeButton);
 }
 
 function buildFromStaticContent(

@@ -19,6 +19,7 @@ const STATE_COMPONENT_ID = 100;
 export const PROPOSTA_SERVICE_BUTTON_IDS = {
   claim: "proposta_claim",
   route: "proposta_transfer",
+  notify: "proposta_notify",
   close: "proposta_close",
 } as const;
 
@@ -116,21 +117,28 @@ function buildActionRow(assigned: boolean): ActionRowBuilder<ButtonBuilder> {
   const claimButton = new ButtonBuilder()
     .setCustomId(PROPOSTA_SERVICE_BUTTON_IDS.claim)
     .setLabel(assigned ? "✓ Assumido" : "Assumir")
-    .setStyle(assigned ? ButtonStyle.Secondary : ButtonStyle.Success)
+    .setEmoji("✋")
+    .setStyle(ButtonStyle.Secondary)
     .setDisabled(assigned);
   const routeButton = new ButtonBuilder()
     .setCustomId(PROPOSTA_SERVICE_BUTTON_IDS.route)
     .setLabel("Encaminhar")
-    .setStyle(ButtonStyle.Primary);
+    .setEmoji("➡️")
+    .setStyle(ButtonStyle.Secondary);
+  const notifyButton = new ButtonBuilder()
+    .setCustomId(PROPOSTA_SERVICE_BUTTON_IDS.notify)
+    .setLabel("Notificar player")
+    .setEmoji("🔔")
+    .setStyle(ButtonStyle.Secondary);
   const closeButton = new ButtonBuilder()
     .setCustomId(PROPOSTA_SERVICE_BUTTON_IDS.close)
     .setLabel("Fechar Proposta")
     .setEmoji("🔒")
-    .setStyle(ButtonStyle.Danger);
+    .setStyle(ButtonStyle.Secondary);
 
   return new ActionRowBuilder<ButtonBuilder>()
     .setId(120)
-    .addComponents(claimButton, routeButton, closeButton);
+    .addComponents(claimButton, routeButton, notifyButton, closeButton);
 }
 
 function buildFromStaticContent(

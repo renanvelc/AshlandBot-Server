@@ -54,6 +54,12 @@ const EXPECTED_OPTIONS = [
     description: "Dúvidas ou assuntos relacionados a doações",
     emoji: "💎",
   },
+  {
+    value: "ilegal",
+    label: "Ilegal",
+    description: "Atendimento relacionado a assuntos ilegais",
+    emoji: "⚖️",
+  },
 ];
 
 function getTicketMenu(payload) {
@@ -94,6 +100,7 @@ test("select preserva valores, ordem, labels, descricoes e emojis", () => {
 
   assert.deepEqual(options, EXPECTED_OPTIONS);
   assert.equal(new Set(options.map(({ value }) => value)).size, options.length);
+  assert.ok(options.length <= 25);
 });
 
 test("setup-ticket e send-ticket usam o mesmo builder do painel", () => {
@@ -110,4 +117,20 @@ test("setup-ticket e send-ticket usam o mesmo builder do painel", () => {
     assert.match(source, /buildTicketPanelMessage\(\)/);
     assert.equal(source.includes("EmbedBuilder"), false);
   }
+});
+
+test("seleção e submissão de Ilegal permanecem roteadas ao modal e createTicket", () => {
+  const source = readFileSync(
+    join(process.cwd(), "src", "events", "interactionCreate.ts"),
+    "utf8",
+  );
+
+  assert.match(
+    source,
+    /type === "ilegal"[\s\S]*?showModal\(createIlegalModal\(\)\)/,
+  );
+  assert.match(
+    source,
+    /customId === "ticket_modal_ilegal"[\s\S]*?getTextInputValue\("ilegal_subject"\)[\s\S]*?getTextInputValue\("ilegal_description"\)[\s\S]*?createTicket\([\s\S]*?"ilegal"/,
+  );
 });

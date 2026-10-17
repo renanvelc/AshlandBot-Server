@@ -62,6 +62,8 @@ const defaultCreateTicketDependencies: CreateTicketDependencies = {
   bridgeCreatedTicket,
 };
 
+export const ILEGAL_TICKET_CATEGORY_ID = "1560795330646376549";
+
 export function buildInitialDenunciaStatusFields(type: string): APIEmbedField[] {
   return type === "denuncia"
     ? [buildDenunciaStatusField("OPEN")]
@@ -124,6 +126,7 @@ export async function createTicket(
 
   try {
     const member = interaction.member as GuildMember;
+    const requesterUserId = interaction.user.id;
 
   const categoryIds: Record<string, string | undefined> = {
   suporte: process.env.SUPPORT_TICKET_CATEGORY_ID,
@@ -134,6 +137,7 @@ export async function createTicket(
   lore: process.env.LORE_TICKET_CATEGORY_ID,
   financeiro: process.env.FINANCEIRO_TICKET_CATEGORY_ID,
   doacoes: process.env.DOACOES_TICKET_CATEGORY_ID,
+  ilegal: ILEGAL_TICKET_CATEGORY_ID,
 };
 
 const categoryId = categoryIds[type];
@@ -163,6 +167,7 @@ const categoryId = categoryIds[type];
   lore: "lore",
   financeiro: "financeiro",
   doacoes: "doacoes",
+  ilegal: "ilegal",
 };
 
     const ticketType = typeNames[type] ?? "ticket";
@@ -558,6 +563,7 @@ dependencies.assignmentStore.registerService({
   ticketType,
   denunciaReportId: type === "denuncia" ? options.denunciaReportId ?? null : null,
   denunciaReportStatus: type === "denuncia" ? "OPEN" : null,
+  requesterUserId,
   originalChannelName: ticketName,
   mainMessageId: initialMessage.id,
   assignedRoleId: initialAssignedRoleId,
@@ -571,7 +577,7 @@ if (type === "denuncia" && options.denunciaReportId) {
         reportId: options.denunciaReportId,
         ticketChannelId: ticketChannel.id,
         guildId: interaction.guild.id,
-        authorId: member.id,
+        authorId: requesterUserId,
       },
       data,
     ),

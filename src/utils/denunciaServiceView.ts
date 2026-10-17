@@ -62,21 +62,29 @@ function buildActionRow(assigned: boolean): ActionRowBuilder<ButtonBuilder> {
   const claimButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.claim)
     .setLabel(assigned ? "✓ Assumido" : "Assumir")
-    .setStyle(assigned ? ButtonStyle.Secondary : ButtonStyle.Success)
+    .setEmoji("✋")
+    .setStyle(ButtonStyle.Secondary)
     .setDisabled(assigned);
   const routeButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.route)
     .setLabel("Encaminhar")
-    .setStyle(ButtonStyle.Primary);
+    .setEmoji("➡️")
+    .setStyle(ButtonStyle.Secondary);
+  const notifyButton = new ButtonBuilder()
+    .setCustomId(TICKET_SERVICE_BUTTON_IDS.notify)
+    .setLabel("Notificar player")
+    .setEmoji("🔔")
+    .setStyle(ButtonStyle.Secondary);
   const closeButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.close)
     .setLabel("Fechar Ticket")
     .setEmoji("🔒")
-    .setStyle(ButtonStyle.Danger);
+    .setStyle(ButtonStyle.Secondary);
 
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     claimButton,
     routeButton,
+    notifyButton,
     closeButton,
   );
 }

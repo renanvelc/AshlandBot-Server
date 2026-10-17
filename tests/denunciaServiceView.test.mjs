@@ -104,18 +104,22 @@ test("renderiza responsável e área a partir do estado recebido", () => {
   assert.ok(assigned.includes(`<@&${AREA}>`));
 });
 
-test("preserva IDs, ordem, estilos e estado visual dos botões atuais", () => {
+test("preserva quatro botões na ordem, estilos e estado visual esperados", () => {
   const initial = inspect(buildDenunciaServiceMessage(viewData())).actionRow.components;
   assert.deepEqual(
     initial.map(({ custom_id }) => custom_id),
-    ["ticket_claim", "ticket_transfer", "ticket_close"],
+    ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_close"],
   );
   assert.deepEqual(
     initial.map(({ style }) => style),
-    [ButtonStyle.Success, ButtonStyle.Primary, ButtonStyle.Danger],
+    Array(4).fill(ButtonStyle.Secondary),
   );
   assert.equal(initial[0].disabled ?? false, false);
-  assert.equal(initial[2].emoji.name, "🔒");
+  assert.equal(initial[2].label, "Notificar player");
+  assert.deepEqual(
+    initial.map(({ emoji }) => emoji.name),
+    ["✋", "➡️", "🔔", "🔒"],
+  );
 
   const assigned = inspect(buildDenunciaServiceMessage(viewData({
     assignedStaffId: STAFF,

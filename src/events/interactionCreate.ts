@@ -58,6 +58,7 @@ import {
   handleDenunciaEvidenceFinalizeButton,
   isDenunciaEvidenceFinalizeCustomId,
 } from "../handlers/denunciaEvidenceHandler.js";
+import { handleServiceNotificationButton } from "../handlers/serviceNotificationHandler.js";
 
 const commands = new Collection<string, any>();
 
@@ -454,6 +455,39 @@ function createDoacoesModal() {
 }
 
 // ==========================================
+// MODAL - ILEGAL
+// ==========================================
+
+export function createIlegalModal() {
+  const modal = new ModalBuilder()
+    .setCustomId("ticket_modal_ilegal")
+    .setTitle("Atendimento Ilegal");
+
+  const subjectInput = new TextInputBuilder()
+    .setCustomId("ilegal_subject")
+    .setLabel("Assunto")
+    .setPlaceholder("Sobre qual assunto deseja falar?")
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId("ilegal_description")
+    .setLabel("Descrição")
+    .setPlaceholder("Explique detalhadamente sua solicitação...")
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>().addComponents(subjectInput),
+    new ActionRowBuilder<TextInputBuilder>().addComponents(descriptionInput),
+  );
+
+  return modal;
+}
+
+// ==========================================
 // HANDLE INTERACTION
 // ==========================================
 
@@ -550,6 +584,11 @@ if (type === "financeiro") {
 
 if (type === "doacoes") {
   await interaction.showModal(createDoacoesModal());
+  return;
+}
+
+if (type === "ilegal") {
+  await interaction.showModal(createIlegalModal());
   return;
 }
 
@@ -806,6 +845,26 @@ if (interaction.customId === "ticket_modal_doacoes") {
 
   return;
 }
+
+// --------------------------------------
+// ILEGAL
+// --------------------------------------
+
+if (interaction.customId === "ticket_modal_ilegal") {
+  const subject = interaction.fields.getTextInputValue("ilegal_subject");
+  const description = interaction.fields.getTextInputValue("ilegal_description");
+
+  await createTicket(
+    interaction,
+    "ilegal",
+    {
+      subject,
+      description,
+    },
+  );
+
+  return;
+}
   }
 
   // ========================================
@@ -813,6 +872,16 @@ if (interaction.customId === "ticket_modal_doacoes") {
   // ========================================
 
   if (interaction.isButton()) {
+
+    if (interaction.customId === "ticket_notify") {
+      await handleServiceNotificationButton(interaction, "ticket");
+      return;
+    }
+
+    if (interaction.customId === "proposta_notify") {
+      await handleServiceNotificationButton(interaction, "proposal");
+      return;
+    }
 
     if (isDenunciaEvidenceFinalizeCustomId(interaction.customId)) {
       await handleDenunciaEvidenceFinalizeButton(interaction);

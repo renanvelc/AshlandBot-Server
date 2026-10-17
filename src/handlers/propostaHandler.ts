@@ -18,6 +18,17 @@ import {
 } from "../utils/ticketVisibility.js";
 import { buildPropostaServiceMessage } from "../utils/propostaServiceView.js";
 
+export interface PropostaHandlerDependencies {
+  assignmentStore: Pick<
+    typeof serviceAssignmentStore,
+    "findByOriginalChannelName" | "registerService"
+  >;
+}
+
+const defaultPropostaHandlerDependencies: PropostaHandlerDependencies = {
+  assignmentStore: serviceAssignmentStore,
+};
+
 function sanitizeChannelName(value: string): string {
   const sanitized = value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9-_]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
@@ -60,7 +71,10 @@ export async function handlePropostaButton(interaction: ButtonInteraction) {
   }
 }
 
-export async function handlePropostaModal(interaction: ModalSubmitInteraction) {
+export async function handlePropostaModal(
+  interaction: ModalSubmitInteraction,
+  dependencies: PropostaHandlerDependencies = defaultPropostaHandlerDependencies,
+) {
   if (!interaction.guild) return;
 
   const responsibleName = interaction.fields.getTextInputValue("proposta_responsavel").trim();
@@ -90,7 +104,7 @@ export async function handlePropostaModal(interaction: ModalSubmitInteraction) {
   const existingChannelByName = interaction.guild.channels.cache.find(
     (channel) => channel.type === ChannelType.GuildText && channel.name === channelName,
   );
-  const existingRegisteredChannel = serviceAssignmentStore
+  const existingRegisteredChannel = dependencies.assignmentStore
     .findByOriginalChannelName(interaction.guild.id, "proposal", channelName)
     .map((assignment) => interaction.guild?.channels.cache.get(assignment.channelId))
     .find((channel) => channel?.type === ChannelType.GuildText);
@@ -124,11 +138,12 @@ export async function handlePropostaModal(interaction: ModalSubmitInteraction) {
       assignedRoleId: null,
     }));
 
-    serviceAssignmentStore.registerService({
+    dependencies.assignmentStore.registerService({
       channelId: channel.id,
       guildId: interaction.guild.id,
       serviceKind: "proposal",
       ticketType: null,
+      requesterUserId: interaction.user.id,
       originalChannelName: channelName,
       mainMessageId: initialMessage.id,
     });

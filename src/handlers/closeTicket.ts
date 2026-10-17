@@ -222,7 +222,9 @@ export async function confirmCloseTicket(interaction: ButtonInteraction): Promis
     if (!result.changed) {
       return {
         reserved: false,
-        error: "❌ Este atendimento já está sendo fechado ou teve o responsável alterado.",
+        error: result.reason === "active_notification"
+          ? "❌ Aguarde a conclusão da notificação do player antes de fechar este atendimento."
+          : "❌ Este atendimento já está sendo fechado ou teve o responsável alterado.",
       };
     }
 

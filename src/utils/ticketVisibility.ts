@@ -9,6 +9,7 @@ export const INITIAL_TICKET_ROLE_IDS: Readonly<Record<string, string | null>> = 
   lore: "1542739636898758706",
   financeiro: "1547745797586554910",
   doacoes: null,
+  ilegal: "1547745566291787868",
 };
 
 const ADDITIONAL_VIEW_ROLE_IDS: Readonly<Record<string, readonly string[]>> = {
@@ -20,6 +21,7 @@ const ADDITIONAL_VIEW_ROLE_IDS: Readonly<Record<string, readonly string[]>> = {
   lore: ["1548455429808455740"],
   financeiro: ["1548456155028922518"],
   doacoes: [],
+  ilegal: ["1547745566291787868", "1548456025508675697"],
   proposta: ["1547745022290432043", "1548455755815063572"],
 };
 

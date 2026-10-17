@@ -3,10 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  ButtonStyle,
+  ChannelType,
   ComponentType,
   EmbedBuilder,
   MessageFlags,
 } from "discord.js";
+import { handlePropostaModal } from "../dist/handlers/propostaHandler.js";
 import { serviceAssignmentStore } from "../dist/data/serviceAssignmentStore.js";
 import {
   buildServiceMessageUpdate,
@@ -112,12 +115,22 @@ test("botões da proposta permanecem dentro do Container com customIds inalterad
   assert.deepEqual(PROPOSTA_SERVICE_BUTTON_IDS, {
     claim: "proposta_claim",
     route: "proposta_transfer",
+    notify: "proposta_notify",
     close: "proposta_close",
   });
   assert.deepEqual(
     actionRow.components.map(({ custom_id }) => custom_id),
-    ["proposta_claim", "proposta_transfer", "proposta_close"],
+    ["proposta_claim", "proposta_transfer", "proposta_notify", "proposta_close"],
   );
+  assert.deepEqual(
+    actionRow.components.map(({ style }) => style),
+    Array(4).fill(ButtonStyle.Secondary),
+  );
+  assert.deepEqual(
+    actionRow.components.map(({ emoji }) => emoji.name),
+    ["✋", "➡️", "🔔", "🔒"],
+  );
+  assert.equal(actionRow.components[2].label, "Notificar player");
 });
 
 test("view representa estado inicial, assumido, encaminhado e reassumido", () => {
@@ -147,6 +160,12 @@ test("view representa estado inicial, assumido, encaminhado e reassumido", () =>
   });
   assert.match(inspect(reclaimed).state, new RegExp(`<@${NEXT_STAFF}>`));
   assert.match(inspect(reclaimed).state, new RegExp(`<@&${AREA}>`));
+  for (const payload of [initial, claimed, routed, reclaimed]) {
+    assert.deepEqual(
+      inspect(payload).actionRow.components.map(({ custom_id }) => custom_id),
+      ["proposta_claim", "proposta_transfer", "proposta_notify", "proposta_close"],
+    );
+  }
 });
 
 test("proposta V1 é convertida usando o embed apenas como conteúdo imutável", () => {
@@ -178,6 +197,7 @@ test("proposta V1 é convertida usando o embed apenas como conteúdo imutável",
   assert.match(result.state, new RegExp(`<@${STAFF}>`));
   assert.match(result.state, new RegExp(`<@&${AREA}>`));
   assert.deepEqual(converted.allowedMentions, { parse: [] });
+  assert.equal(result.actionRow.components[2].custom_id, "proposta_notify");
 });
 
 test("conversão V1 limpa content e embed antes do payload V2 na mesma mensagem", async () => {
@@ -228,10 +248,12 @@ test("estado persistido da proposta preserva área e mainMessageId após novo cl
       guildId: `guild-${suffix}`,
       serviceKind: "proposal",
       ticketType: null,
+      requesterUserId: REQUESTER,
       originalChannelName: `proposta-empresa-${suffix}`,
       mainMessageId,
     });
     assert.equal(registered.mainMessageId, mainMessageId);
+    assert.equal(registered.requesterUserId, REQUESTER);
 
     const claimed = serviceAssignmentStore.claim(channelId, STAFF, null);
     assert.equal(claimed.changed, true);
@@ -245,9 +267,76 @@ test("estado persistido da proposta preserva área e mainMessageId após novo cl
     assert.equal(reclaimed.assignment.assignedStaffId, NEXT_STAFF);
     assert.equal(reclaimed.assignment.assignedRoleId, AREA);
     assert.equal(reclaimed.assignment.mainMessageId, mainMessageId);
+    assert.equal(reclaimed.assignment.requesterUserId, REQUESTER);
   } finally {
     serviceAssignmentStore.remove(channelId);
   }
+});
+
+test("criação da proposta persiste o autor da interação, não o responsável informado", async () => {
+  const previousCategoryId = process.env.PROPOSTA_CATEGORY_ID;
+  process.env.PROPOSTA_CATEGORY_ID = "523456789012345678";
+  const registrations = [];
+  const sent = [];
+  const channel = {
+    id: "623456789012345678",
+    toString: () => "<#623456789012345678>",
+    async send(payload) {
+      sent.push(payload);
+      return { id: "723456789012345678" };
+    },
+  };
+  const interaction = {
+    user: { id: REQUESTER },
+    member: {
+      id: REQUESTER,
+      user: { username: "AutorProposta" },
+    },
+    client: { user: { id: "823456789012345678" } },
+    fields: {
+      getTextInputValue(customId) {
+        return customId === "proposta_responsavel"
+          ? "Responsável Diferente"
+          : "Descrição da proposta";
+      },
+    },
+    guild: {
+      id: "923456789012345678",
+      roles: { everyone: { id: "923456789012345678" } },
+      channels: {
+        cache: { find: () => undefined, get: () => undefined },
+        async fetch() {
+          return { id: process.env.PROPOSTA_CATEGORY_ID, type: ChannelType.GuildCategory };
+        },
+        async create() {
+          return channel;
+        },
+      },
+    },
+    async deferReply() {},
+    async editReply() {},
+  };
+  const dependencies = {
+    assignmentStore: {
+      findByOriginalChannelName: () => [],
+      registerService(input) {
+        registrations.push(input);
+        return input;
+      },
+    },
+  };
+
+  try {
+    await handlePropostaModal(interaction, dependencies);
+  } finally {
+    if (previousCategoryId === undefined) delete process.env.PROPOSTA_CATEGORY_ID;
+    else process.env.PROPOSTA_CATEGORY_ID = previousCategoryId;
+  }
+
+  assert.equal(sent.length, 1);
+  assert.equal(registrations.length, 1);
+  assert.equal(registrations[0].requesterUserId, REQUESTER);
+  assert.notEqual(registrations[0].requesterUserId, "Responsável Diferente");
 });
 
 test("integração mantém fallback V1 de denúncia e select de encaminhamento", () => {

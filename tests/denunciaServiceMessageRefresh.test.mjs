@@ -285,6 +285,46 @@ function serializedText(message) {
     .join("\n");
 }
 
+function serializedCustomIds(message) {
+  const collect = (component) => {
+    const data = typeof component?.toJSON === "function" ? component.toJSON() : component;
+    return [
+      ...(typeof data?.custom_id === "string" ? [data.custom_id] : []),
+      ...(data?.components ?? []).flatMap(collect),
+    ];
+  };
+  return message.components.flatMap(collect);
+}
+
+test("detector aceita painéis de denúncia antigos com três e novos com quatro botões", () => {
+  const legacyV1 = messageFixture("v1").message;
+  assert.equal(detectDenunciaServiceMessageKind(legacyV1), "v1");
+
+  const currentPayload = buildDenunciaServiceMessage({
+    authorId: "author-refresh",
+    ...immutableData,
+    reportStatus: "OPEN",
+    assignedStaffId: null,
+    assignedRoleId: "role-original",
+  });
+  const currentV2 = messageFixture("v2", {
+    v2Components: currentPayload.components,
+  }).message;
+  assert.equal(detectDenunciaServiceMessageKind(currentV2), "v2");
+
+  const legacyV2Components = currentPayload.components.map((component) => component.toJSON());
+  const actionRow = legacyV2Components[0].components.find(
+    ({ type }) => type === ComponentType.ActionRow,
+  );
+  actionRow.components = actionRow.components.filter(
+    ({ custom_id }) => custom_id !== "ticket_notify",
+  );
+  const legacyV2 = messageFixture("v2", {
+    v2Components: legacyV2Components,
+  }).message;
+  assert.equal(detectDenunciaServiceMessageKind(legacyV2), "v2");
+});
+
 test("snapshot moderno converte V1 para V2 preservando mainMessageId", async () => {
   const h = harness();
   const result = await refreshDenunciaServiceMessageLocked(CHANNEL_ID, h.dependencies);
@@ -296,6 +336,12 @@ test("snapshot moderno converte V1 para V2 preservando mainMessageId", async () 
   assert.equal(h.editCalls[0].content, null);
   assert.deepEqual(h.editCalls[0].embeds, []);
   assert.equal(detectDenunciaServiceMessageKind(h.message), "v2");
+  assert.deepEqual(serializedCustomIds(h.message), [
+    "ticket_claim",
+    "ticket_transfer",
+    "ticket_notify",
+    "ticket_close",
+  ]);
   assert.match(serializedText(h.message), /🔴 Aberto/);
   assert.match(serializedText(h.message), /role-original/);
 });
@@ -358,6 +404,12 @@ test("legado não recuperável permanece V1 e recebe estado oficial", async () =
   assert.equal(fieldsAfter.find(({ name }) => name === "Status").value, "🟢 Concluso");
   assert.equal(fieldsAfter.find(({ name }) => name === "Responsável").value, "<@staff-fallback>");
   assert.equal(fieldsAfter.find(({ name }) => name === "Área").value, "<@&role-fallback>");
+  assert.deepEqual(serializedCustomIds(h.message), [
+    "ticket_claim",
+    "ticket_transfer",
+    "ticket_notify",
+    "ticket_close",
+  ]);
 });
 
 test("falha na conversão atômica preserva V1 e retry converte", async () => {
@@ -538,6 +590,12 @@ test("claim locked persiste responsável e renderiza status e área atuais", asy
   assert.match(serializedText(h.message), /staff-claim/);
   assert.match(serializedText(h.message), /role-claim/);
   assert.match(serializedText(h.message), /🟡 Em análise/);
+  assert.deepEqual(serializedCustomIds(h.message), [
+    "ticket_claim",
+    "ticket_transfer",
+    "ticket_notify",
+    "ticket_close",
+  ]);
 });
 
 test("route locked remove responsável, troca área e permite claim posterior", async () => {

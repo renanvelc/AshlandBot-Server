@@ -10,6 +10,8 @@ import {
 
 const RESPONSAVEL_STAFF = "1548496770152271992";
 const FOUNDER = "1478758261300789491";
+const EQUIPE_ILEGAL = "1547745566291787868";
+const RESPONSAVEL_ILEGAL = "1548456025508675697";
 const GLOBAL_ROLES = [RESPONSAVEL_STAFF, FOUNDER];
 
 const EXPECTED_VISIBILITY = {
@@ -42,6 +44,7 @@ const EXPECTED_VISIBILITY = {
     "1547745797586554910",
   ],
   doacoes: GLOBAL_ROLES,
+  ilegal: [...GLOBAL_ROLES, EQUIPE_ILEGAL, RESPONSAVEL_ILEGAL],
   proposta: [
     ...GLOBAL_ROLES,
     "1547745022290432043",
@@ -100,6 +103,7 @@ test("assignedRoleId permanece somente a equipe inicial de atendimento", () => {
     lore: "1542739636898758706",
     financeiro: "1547745797586554910",
     doacoes: null,
+    ilegal: EQUIPE_ILEGAL,
   });
 
   for (const globalRoleId of GLOBAL_ROLES) {
@@ -109,6 +113,7 @@ test("assignedRoleId permanece somente a equipe inicial de atendimento", () => {
   assert.equal(INITIAL_TICKET_ROLE_IDS.financeiro, "1547745797586554910");
   assert.equal(INITIAL_TICKET_ROLE_IDS.bugs, null);
   assert.equal(INITIAL_TICKET_ROLE_IDS.doacoes, null);
+  assert.equal(INITIAL_TICKET_ROLE_IDS.ilegal, EQUIPE_ILEGAL);
   assert.equal(INITIAL_TICKET_ROLE_IDS.proposta, undefined);
 });
 
@@ -129,6 +134,45 @@ test("overwrites bloqueiam @everyone e mantêm bot e autor", () => {
   assert.equal(bot.allow.includes(PermissionFlagsBits.ManageChannels), true);
   assert.equal(author.id, "author");
   assert.equal(author.allow.includes(PermissionFlagsBits.ViewChannel), true);
+});
+
+test("Ilegal concede participação aos dois cargos sem permissões administrativas", () => {
+  const visibilityRoleIds = getTicketVisibilityRoleIds("ilegal", GLOBAL_ROLES);
+  const overwrites = buildTicketPermissionOverwrites({
+    everyoneRoleId: "everyone",
+    botUserId: "bot",
+    authorId: "author",
+    visibilityRoleIds,
+  });
+
+  assert.deepEqual(
+    overwrites.map(({ id }) => id),
+    [
+      "everyone",
+      "bot",
+      "author",
+      ...GLOBAL_ROLES,
+      EQUIPE_ILEGAL,
+      RESPONSAVEL_ILEGAL,
+    ],
+  );
+  assert.deepEqual(overwrites[0], {
+    id: "everyone",
+    deny: [PermissionFlagsBits.ViewChannel],
+  });
+
+  for (const roleId of [EQUIPE_ILEGAL, RESPONSAVEL_ILEGAL]) {
+    const overwrite = overwrites.find(({ id }) => id === roleId);
+    assert.deepEqual(overwrite?.allow, [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory,
+    ]);
+    assert.equal(overwrite?.allow.includes(PermissionFlagsBits.ManageChannels), false);
+    assert.equal(overwrite?.allow.includes(PermissionFlagsBits.ManageRoles), false);
+  }
+
+  assert.equal(INITIAL_TICKET_ROLE_IDS.ilegal, EQUIPE_ILEGAL);
 });
 
 test("cada roleId válido gera exatamente um overwrite", () => {
@@ -155,6 +199,7 @@ test("ver um canal não adiciona cargo global às equipes aceitas pelo claim", (
     "1520917936888352828",
     "1548455576835596348",
     "1548456155028922518",
+    RESPONSAVEL_ILEGAL,
   ]) {
     assert.equal(Object.values(INITIAL_TICKET_ROLE_IDS).includes(roleId), false);
   }

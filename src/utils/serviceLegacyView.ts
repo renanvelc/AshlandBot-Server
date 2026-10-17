@@ -13,7 +13,10 @@ import { buildDenunciaStatusField } from "./denunciaStatusPresentation.js";
 import { PROPOSTA_SERVICE_BUTTON_IDS } from "./propostaServiceView.js";
 import { TICKET_SERVICE_BUTTON_IDS } from "./ticketServiceView.js";
 
-const buttonIds: Record<ServiceKind, { claim: string; route: string; close: string }> = {
+const buttonIds: Record<
+  ServiceKind,
+  { claim: string; route: string; notify: string; close: string }
+> = {
   ticket: { ...TICKET_SERVICE_BUTTON_IDS },
   proposal: { ...PROPOSTA_SERVICE_BUTTON_IDS },
 };
@@ -84,21 +87,29 @@ export function buildServiceActionRow(
   const claimButton = new ButtonBuilder()
     .setCustomId(ids.claim)
     .setLabel(assigned ? "✓ Assumido" : "Assumir")
-    .setStyle(assigned ? ButtonStyle.Secondary : ButtonStyle.Success)
+    .setEmoji("✋")
+    .setStyle(ButtonStyle.Secondary)
     .setDisabled(assigned);
   const routeButton = new ButtonBuilder()
     .setCustomId(ids.route)
     .setLabel("Encaminhar")
-    .setStyle(ButtonStyle.Primary);
+    .setEmoji("➡️")
+    .setStyle(ButtonStyle.Secondary);
+  const notifyButton = new ButtonBuilder()
+    .setCustomId(ids.notify)
+    .setLabel("Notificar player")
+    .setEmoji("🔔")
+    .setStyle(ButtonStyle.Secondary);
   const closeButton = new ButtonBuilder()
     .setCustomId(ids.close)
     .setLabel(closeLabel)
     .setEmoji("🔒")
-    .setStyle(ButtonStyle.Danger);
+    .setStyle(ButtonStyle.Secondary);
 
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     claimButton,
     routeButton,
+    notifyButton,
     closeButton,
   );
 }
