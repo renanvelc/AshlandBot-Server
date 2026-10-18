@@ -30,8 +30,6 @@ import { handleMessageCreate } from "./events/messageCreate.js";
 import { handleGuildMemberAdd } from "./events/guildMemberAdd.js";
 import { handleGuildMemberRemove } from "./events/guildMemberRemove.js";
 import { sugestoesCommand } from "./commands/sugestoes.js";
-import { adicionarDenunciadoCommand } from "./commands/adicionarDenunciado.js";
-import { adicionarJogadorCommand } from "./commands/adicionarJogador.js";
 import { startDenunciasStatusServer } from "./services/denunciasStatusBridgeServer.js";
 import { denunciaEvidenceSyncWorker } from "./services/denunciaEvidenceSyncWorker.js";
 import {
@@ -121,8 +119,6 @@ async function registerCommands() {
     sendPropostaCommand.data.toJSON(),
     setupPropostaCommand.data.toJSON(),
     sugestoesCommand.data.toJSON(),
-    adicionarDenunciadoCommand.data.toJSON(),
-    adicionarJogadorCommand.data.toJSON(),
   ];
 
   console.log("🧹 Limpando comandos antigos...");

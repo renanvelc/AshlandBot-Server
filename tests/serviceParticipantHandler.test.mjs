@@ -265,3 +265,16 @@ test("painéis públicos e views da Allowlist permanecem sem o novo botão", asy
   ].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
   assert.doesNotMatch(sources.join("\n"), /ticket_add_player|proposta_add_player|Adicionar/);
 });
+
+test("slash commands antigos não permanecem no registro REST nem no roteamento", async () => {
+  const [indexSource, interactionSource] = await Promise.all([
+    readFile(new URL("../src/index.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/events/interactionCreate.ts", import.meta.url), "utf8"),
+  ]);
+  const registrationAndRouting = `${indexSource}\n${interactionSource}`;
+  assert.doesNotMatch(registrationAndRouting, /adicionar-player|adicionar-denunciado/);
+  assert.doesNotMatch(
+    registrationAndRouting,
+    /adicionarJogadorCommand|adicionarDenunciadoCommand/,
+  );
+});

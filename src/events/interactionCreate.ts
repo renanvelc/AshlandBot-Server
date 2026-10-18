@@ -41,8 +41,6 @@ import {
   isSuggestionResetCustomId,
   sugestoesCommand,
 } from "../commands/sugestoes.js";
-import { adicionarDenunciadoCommand } from "../commands/adicionarDenunciado.js";
-import { adicionarJogadorCommand } from "../commands/adicionarJogador.js";
 import {
   handleServiceAssignmentButton,
   handleServiceAreaSelect,
@@ -79,8 +77,6 @@ commands.set(sendAllowlistCommand.data.name, sendAllowlistCommand);
 commands.set(sendPropostaCommand.data.name, sendPropostaCommand);
 commands.set(setupPropostaCommand.data.name, setupPropostaCommand);
 commands.set(sugestoesCommand.data.name, sugestoesCommand);
-commands.set(adicionarDenunciadoCommand.data.name, adicionarDenunciadoCommand);
-commands.set(adicionarJogadorCommand.data.name, adicionarJogadorCommand);
 
 // ==========================================
 // MODAL - SUPORTE

@@ -1,8 +1,6 @@
 import {
   ChannelType,
-  ChatInputCommandInteraction,
   GuildMember,
-  MessageFlags,
   User,
   UserSelectMenuInteraction,
 } from "discord.js";
@@ -36,9 +34,7 @@ export interface ParticipantAdditionDependencies {
   syncAccusedIdentity?: typeof syncDenunciaAccusedIdentity;
 }
 
-export type ParticipantAdditionInteraction =
-  | ChatInputCommandInteraction
-  | UserSelectMenuInteraction;
+export type ParticipantAdditionInteraction = UserSelectMenuInteraction;
 
 export type ParticipantResponder = (content: string) => Promise<void>;
 
@@ -78,7 +74,7 @@ export async function addPlayerToRegisteredService(
     !interaction.inCachedGuild() ||
     interaction.channel?.type !== ChannelType.GuildText
   ) {
-    await respond("❌ Este comando só pode ser usado em atendimentos registrados.");
+    await respond("❌ Esta ação só pode ser usada em atendimentos registrados.");
     return;
   }
 
@@ -91,18 +87,18 @@ export async function addPlayerToRegisteredService(
     await respond(
       assignment?.isClosing
         ? "❌ Este atendimento já está em processo de fechamento."
-        : "❌ Este comando só pode ser usado em atendimentos registrados.",
+        : "❌ Esta ação só pode ser usada em atendimentos registrados.",
     );
     return;
   }
 
   if (assignment.serviceKind === "ticket" && assignment.ticketType === "denuncia") {
-    await respond("❌ Use /adicionar-denunciado para preservar a sincronização da denúncia.");
+    await respond("❌ A adição em denúncias deve preservar a sincronização específica.");
     return;
   }
 
   if (!(dependencies.canManageTickets ?? canManageTickets)(interaction.member)) {
-    await respond("❌ Você não tem permissão para usar este comando.");
+    await respond("❌ Você não tem permissão para realizar esta ação.");
     return;
   }
 
@@ -167,12 +163,12 @@ export async function addDenunciadoToRegisteredService(
     !interaction.inCachedGuild() ||
     interaction.channel?.type !== ChannelType.GuildText
   ) {
-    await respond("❌ Este comando só pode ser usado em tickets de denúncia.");
+    await respond("❌ Esta ação só pode ser usada em tickets de denúncia.");
     return;
   }
 
   if (!canAddDenunciado(interaction.member)) {
-    await respond("❌ Você não tem permissão para usar este comando.");
+    await respond("❌ Você não tem permissão para realizar esta ação.");
     return;
   }
 
@@ -186,7 +182,7 @@ export async function addDenunciadoToRegisteredService(
     await respond(
       assignment?.isClosing
         ? "❌ Este atendimento já está em processo de fechamento."
-        : "❌ Este comando só pode ser usado em tickets de denúncia.",
+        : "❌ Esta ação só pode ser usada em tickets de denúncia.",
     );
     return;
   }
@@ -276,12 +272,4 @@ export async function addDenunciadoToRegisteredService(
       : "✅ Membro adicionado ao ticket.\n" +
         `<@${targetMember.id}> agora pode visualizar e conversar neste canal.`,
   );
-}
-
-export function ephemeralCommandResponder(
-  interaction: ChatInputCommandInteraction,
-): ParticipantResponder {
-  return async (content) => {
-    await interaction.reply({ content, flags: MessageFlags.Ephemeral });
-  };
 }
