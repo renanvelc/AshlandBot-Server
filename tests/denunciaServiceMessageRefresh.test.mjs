@@ -296,7 +296,7 @@ function serializedCustomIds(message) {
   return message.components.flatMap(collect);
 }
 
-test("detector aceita painéis de denúncia antigos com três e novos com quatro botões", () => {
+test("detector aceita painéis de denúncia antigos e novos com cinco botões", () => {
   const legacyV1 = messageFixture("v1").message;
   assert.equal(detectDenunciaServiceMessageKind(legacyV1), "v1");
 
@@ -317,7 +317,7 @@ test("detector aceita painéis de denúncia antigos com três e novos com quatro
     ({ type }) => type === ComponentType.ActionRow,
   );
   actionRow.components = actionRow.components.filter(
-    ({ custom_id }) => custom_id !== "ticket_notify",
+    ({ custom_id }) => !["ticket_notify", "ticket_add_player"].includes(custom_id),
   );
   const legacyV2 = messageFixture("v2", {
     v2Components: legacyV2Components,
@@ -340,6 +340,7 @@ test("snapshot moderno converte V1 para V2 preservando mainMessageId", async () 
     "ticket_claim",
     "ticket_transfer",
     "ticket_notify",
+    "ticket_add_player",
     "ticket_close",
   ]);
   assert.match(serializedText(h.message), /🔴 Aberto/);
@@ -408,6 +409,7 @@ test("legado não recuperável permanece V1 e recebe estado oficial", async () =
     "ticket_claim",
     "ticket_transfer",
     "ticket_notify",
+    "ticket_add_player",
     "ticket_close",
   ]);
 });
@@ -594,6 +596,7 @@ test("claim locked persiste responsável e renderiza status e área atuais", asy
     "ticket_claim",
     "ticket_transfer",
     "ticket_notify",
+    "ticket_add_player",
     "ticket_close",
   ]);
 });

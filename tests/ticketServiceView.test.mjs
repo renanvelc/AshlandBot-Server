@@ -104,22 +104,23 @@ test("todos os tipos comuns geram payload Components V2 sem content ou embeds", 
   assert.equal(isCommonTicketType("denuncia"), false);
 });
 
-test("quatro botões permanecem na mesma Action Row dentro do Container", () => {
+test("cinco botões permanecem na mesma Action Row dentro do Container", () => {
   const { actionRow } = inspect(buildTicketServiceMessage(viewData()));
 
   assert.deepEqual(
     actionRow.components.map(({ custom_id }) => custom_id),
-    ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_close"],
+    ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_add_player", "ticket_close"],
   );
   assert.deepEqual(
     actionRow.components.map(({ style }) => style),
-    Array(4).fill(ButtonStyle.Secondary),
+    Array(5).fill(ButtonStyle.Secondary),
   );
   assert.deepEqual(
     actionRow.components.map(({ emoji }) => emoji.name),
-    ["✋", "➡️", "🔔", "🔒"],
+    ["✋", "➡️", "🔔", "➕", "🔒"],
   );
-  assert.equal(actionRow.components[2].label, "Notificar player");
+  assert.equal(actionRow.components[2].label, "Notificar");
+  assert.equal(actionRow.components[3].label, "Adicionar");
 });
 
 test("hierarquia visual separa introdução, formulário, estado e ações", () => {
@@ -206,7 +207,7 @@ test("view representa estados inicial, assumido, encaminhado e reassumido", () =
   for (const payload of [initial, claimed, routed, reclaimed]) {
     assert.deepEqual(
       inspect(payload).actionRow.components.map(({ custom_id }) => custom_id),
-      ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_close"],
+      ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_add_player", "ticket_close"],
     );
   }
 });

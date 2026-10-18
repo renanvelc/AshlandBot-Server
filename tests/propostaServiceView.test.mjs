@@ -116,21 +116,23 @@ test("botões da proposta permanecem dentro do Container com customIds inalterad
     claim: "proposta_claim",
     route: "proposta_transfer",
     notify: "proposta_notify",
+    addPlayer: "proposta_add_player",
     close: "proposta_close",
   });
   assert.deepEqual(
     actionRow.components.map(({ custom_id }) => custom_id),
-    ["proposta_claim", "proposta_transfer", "proposta_notify", "proposta_close"],
+    ["proposta_claim", "proposta_transfer", "proposta_notify", "proposta_add_player", "proposta_close"],
   );
   assert.deepEqual(
     actionRow.components.map(({ style }) => style),
-    Array(4).fill(ButtonStyle.Secondary),
+    Array(5).fill(ButtonStyle.Secondary),
   );
   assert.deepEqual(
     actionRow.components.map(({ emoji }) => emoji.name),
-    ["✋", "➡️", "🔔", "🔒"],
+    ["✋", "➡️", "🔔", "➕", "🔒"],
   );
-  assert.equal(actionRow.components[2].label, "Notificar player");
+  assert.equal(actionRow.components[2].label, "Notificar");
+  assert.equal(actionRow.components[3].label, "Adicionar");
 });
 
 test("view representa estado inicial, assumido, encaminhado e reassumido", () => {
@@ -163,7 +165,7 @@ test("view representa estado inicial, assumido, encaminhado e reassumido", () =>
   for (const payload of [initial, claimed, routed, reclaimed]) {
     assert.deepEqual(
       inspect(payload).actionRow.components.map(({ custom_id }) => custom_id),
-      ["proposta_claim", "proposta_transfer", "proposta_notify", "proposta_close"],
+      ["proposta_claim", "proposta_transfer", "proposta_notify", "proposta_add_player", "proposta_close"],
     );
   }
 });

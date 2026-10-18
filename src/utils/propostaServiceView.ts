@@ -20,6 +20,7 @@ export const PROPOSTA_SERVICE_BUTTON_IDS = {
   claim: "proposta_claim",
   route: "proposta_transfer",
   notify: "proposta_notify",
+  addPlayer: "proposta_add_player",
   close: "proposta_close",
 } as const;
 
@@ -127,8 +128,13 @@ function buildActionRow(assigned: boolean): ActionRowBuilder<ButtonBuilder> {
     .setStyle(ButtonStyle.Secondary);
   const notifyButton = new ButtonBuilder()
     .setCustomId(PROPOSTA_SERVICE_BUTTON_IDS.notify)
-    .setLabel("Notificar player")
+    .setLabel("Notificar")
     .setEmoji("🔔")
+    .setStyle(ButtonStyle.Secondary);
+  const addPlayerButton = new ButtonBuilder()
+    .setCustomId(PROPOSTA_SERVICE_BUTTON_IDS.addPlayer)
+    .setLabel("Adicionar")
+    .setEmoji("➕")
     .setStyle(ButtonStyle.Secondary);
   const closeButton = new ButtonBuilder()
     .setCustomId(PROPOSTA_SERVICE_BUTTON_IDS.close)
@@ -138,7 +144,13 @@ function buildActionRow(assigned: boolean): ActionRowBuilder<ButtonBuilder> {
 
   return new ActionRowBuilder<ButtonBuilder>()
     .setId(120)
-    .addComponents(claimButton, routeButton, notifyButton, closeButton);
+    .addComponents(
+      claimButton,
+      routeButton,
+      notifyButton,
+      addPlayerButton,
+      closeButton,
+    );
 }
 
 function buildFromStaticContent(

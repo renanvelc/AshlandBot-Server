@@ -402,11 +402,11 @@ test("ticket Ilegal usa categoria fixa, canal privado, autor persistido e painel
   const row = container.components.find(({ type }) => type === ComponentType.ActionRow);
   assert.deepEqual(
     row.components.map(({ style }) => style),
-    Array(4).fill(ButtonStyle.Secondary),
+    Array(5).fill(ButtonStyle.Secondary),
   );
   assert.deepEqual(
     row.components.map(({ emoji }) => emoji.name),
-    ["✋", "➡️", "🔔", "🔒"],
+    ["✋", "➡️", "🔔", "➕", "🔒"],
   );
 });
 
@@ -438,7 +438,7 @@ test("createTicket envia denúncia principal diretamente em V2 e persiste o mesm
     );
     assert.deepEqual(
       actionRow.components.map(({ custom_id }) => custom_id),
-      ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_close"],
+      ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_add_player", "ticket_close"],
     );
     const text = container.components
       .filter(({ type }) => type === ComponentType.TextDisplay)

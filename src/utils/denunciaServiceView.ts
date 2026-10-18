@@ -72,8 +72,13 @@ function buildActionRow(assigned: boolean): ActionRowBuilder<ButtonBuilder> {
     .setStyle(ButtonStyle.Secondary);
   const notifyButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.notify)
-    .setLabel("Notificar player")
+    .setLabel("Notificar")
     .setEmoji("🔔")
+    .setStyle(ButtonStyle.Secondary);
+  const addPlayerButton = new ButtonBuilder()
+    .setCustomId(TICKET_SERVICE_BUTTON_IDS.addPlayer)
+    .setLabel("Adicionar")
+    .setEmoji("➕")
     .setStyle(ButtonStyle.Secondary);
   const closeButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.close)
@@ -85,6 +90,7 @@ function buildActionRow(assigned: boolean): ActionRowBuilder<ButtonBuilder> {
     claimButton,
     routeButton,
     notifyButton,
+    addPlayerButton,
     closeButton,
   );
 }

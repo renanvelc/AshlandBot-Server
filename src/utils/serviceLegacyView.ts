@@ -15,7 +15,7 @@ import { TICKET_SERVICE_BUTTON_IDS } from "./ticketServiceView.js";
 
 const buttonIds: Record<
   ServiceKind,
-  { claim: string; route: string; notify: string; close: string }
+  { claim: string; route: string; notify: string; addPlayer: string; close: string }
 > = {
   ticket: { ...TICKET_SERVICE_BUTTON_IDS },
   proposal: { ...PROPOSTA_SERVICE_BUTTON_IDS },
@@ -97,8 +97,13 @@ export function buildServiceActionRow(
     .setStyle(ButtonStyle.Secondary);
   const notifyButton = new ButtonBuilder()
     .setCustomId(ids.notify)
-    .setLabel("Notificar player")
+    .setLabel("Notificar")
     .setEmoji("🔔")
+    .setStyle(ButtonStyle.Secondary);
+  const addPlayerButton = new ButtonBuilder()
+    .setCustomId(ids.addPlayer)
+    .setLabel("Adicionar")
+    .setEmoji("➕")
     .setStyle(ButtonStyle.Secondary);
   const closeButton = new ButtonBuilder()
     .setCustomId(ids.close)
@@ -110,6 +115,7 @@ export function buildServiceActionRow(
     claimButton,
     routeButton,
     notifyButton,
+    addPlayerButton,
     closeButton,
   );
 }

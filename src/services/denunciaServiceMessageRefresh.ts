@@ -26,10 +26,17 @@ const LEGACY_BUTTON_IDS = new Set([
   "ticket_transfer",
   "ticket_close",
 ]);
+const PREVIOUS_BUTTON_IDS = new Set([
+  "ticket_claim",
+  "ticket_transfer",
+  "ticket_notify",
+  "ticket_close",
+]);
 const CURRENT_BUTTON_IDS = new Set([
   "ticket_claim",
   "ticket_transfer",
   "ticket_notify",
+  "ticket_add_player",
   "ticket_close",
 ]);
 
@@ -220,7 +227,9 @@ function hasExpectedButtons(components: readonly unknown[]): boolean {
   const ids = new Set(components.flatMap(collectCustomIds));
   const matches = (expected: ReadonlySet<string>) =>
     ids.size === expected.size && [...expected].every((id) => ids.has(id));
-  return matches(LEGACY_BUTTON_IDS) || matches(CURRENT_BUTTON_IDS);
+  return matches(LEGACY_BUTTON_IDS) ||
+    matches(PREVIOUS_BUTTON_IDS) ||
+    matches(CURRENT_BUTTON_IDS);
 }
 
 export function detectDenunciaServiceMessageKind(

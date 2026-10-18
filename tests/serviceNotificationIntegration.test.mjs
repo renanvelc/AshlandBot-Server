@@ -18,23 +18,24 @@ function customIds(components) {
   return components.flatMap(collect);
 }
 
-test("fallback V1 mantém quatro botões na mesma Action Row para ticket e proposta", () => {
+test("fallback V1 mantém cinco botões na mesma Action Row para ticket e proposta", () => {
   for (const [serviceKind, expectedIds, closeLabel] of [
-    ["ticket", ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_close"], "Fechar Ticket"],
-    ["proposal", ["proposta_claim", "proposta_transfer", "proposta_notify", "proposta_close"], "Fechar Proposta"],
+    ["ticket", ["ticket_claim", "ticket_transfer", "ticket_notify", "ticket_add_player", "ticket_close"], "Fechar Ticket"],
+    ["proposal", ["proposta_claim", "proposta_transfer", "proposta_notify", "proposta_add_player", "proposta_close"], "Fechar Proposta"],
   ]) {
     const row = buildServiceActionRow(serviceKind, false).toJSON();
     assert.deepEqual(row.components.map(({ custom_id }) => custom_id), expectedIds);
     assert.deepEqual(
       row.components.map(({ style }) => style),
-      Array(4).fill(ButtonStyle.Secondary),
+      Array(5).fill(ButtonStyle.Secondary),
     );
     assert.deepEqual(
       row.components.map(({ emoji }) => emoji.name),
-      ["✋", "➡️", "🔔", "🔒"],
+      ["✋", "➡️", "🔔", "➕", "🔒"],
     );
-    assert.equal(row.components[2].label, "Notificar player");
-    assert.equal(row.components[3].label, closeLabel);
+    assert.equal(row.components[2].label, "Notificar");
+    assert.equal(row.components[3].label, "Adicionar");
+    assert.equal(row.components[4].label, closeLabel);
   }
 });
 
@@ -70,5 +71,5 @@ test("arquivos da Allowlist não contêm botão, label ou customIds de notifica�
       .map((name) => readFileSync(join(root, name), "utf8"))
   ).join("\n");
 
-  assert.doesNotMatch(sources, /ticket_notify|proposta_notify|Notificar player/);
+  assert.doesNotMatch(sources, /ticket_notify|proposta_notify|Notificar/);
 });

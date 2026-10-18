@@ -59,6 +59,12 @@ import {
   isDenunciaEvidenceFinalizeCustomId,
 } from "../handlers/denunciaEvidenceHandler.js";
 import { handleServiceNotificationButton } from "../handlers/serviceNotificationHandler.js";
+import {
+  handleServiceAddPlayerButton,
+  handleServiceAddPlayerSelect,
+  isServiceAddPlayerButtonCustomId,
+  isServiceAddPlayerSelectCustomId,
+} from "../handlers/serviceParticipantHandler.js";
 
 const commands = new Collection<string, any>();
 
@@ -526,6 +532,14 @@ export async function handleInteraction(interaction: Interaction) {
 async function handleInteractionSafely(interaction: Interaction) {
 
   if (
+    interaction.isUserSelectMenu?.() &&
+    isServiceAddPlayerSelectCustomId(interaction.customId)
+  ) {
+    await handleServiceAddPlayerSelect(interaction);
+    return;
+  }
+
+  if (
     interaction.isStringSelectMenu() &&
     isServiceAreaSelectCustomId(interaction.customId)
   ) {
@@ -872,6 +886,11 @@ if (interaction.customId === "ticket_modal_ilegal") {
   // ========================================
 
   if (interaction.isButton()) {
+
+    if (isServiceAddPlayerButtonCustomId(interaction.customId)) {
+      await handleServiceAddPlayerButton(interaction);
+      return;
+    }
 
     if (interaction.customId === "ticket_notify") {
       await handleServiceNotificationButton(interaction, "ticket");

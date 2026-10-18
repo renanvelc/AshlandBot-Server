@@ -33,6 +33,7 @@ export const TICKET_SERVICE_BUTTON_IDS = {
   claim: "ticket_claim",
   route: "ticket_transfer",
   notify: "ticket_notify",
+  addPlayer: "ticket_add_player",
   close: "ticket_close",
 } as const;
 
@@ -250,8 +251,13 @@ function buildActionRow(assigned: boolean): ActionRowBuilder<ButtonBuilder> {
     .setStyle(ButtonStyle.Secondary);
   const notifyButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.notify)
-    .setLabel("Notificar player")
+    .setLabel("Notificar")
     .setEmoji("🔔")
+    .setStyle(ButtonStyle.Secondary);
+  const addPlayerButton = new ButtonBuilder()
+    .setCustomId(TICKET_SERVICE_BUTTON_IDS.addPlayer)
+    .setLabel("Adicionar")
+    .setEmoji("➕")
     .setStyle(ButtonStyle.Secondary);
   const closeButton = new ButtonBuilder()
     .setCustomId(TICKET_SERVICE_BUTTON_IDS.close)
@@ -261,7 +267,13 @@ function buildActionRow(assigned: boolean): ActionRowBuilder<ButtonBuilder> {
 
   return new ActionRowBuilder<ButtonBuilder>()
     .setId(120)
-    .addComponents(claimButton, routeButton, notifyButton, closeButton);
+    .addComponents(
+      claimButton,
+      routeButton,
+      notifyButton,
+      addPlayerButton,
+      closeButton,
+    );
 }
 
 function buildFromStaticContent(
