@@ -2,6 +2,7 @@ import {
   ActionRowBuilder,
   ButtonInteraction,
   ChannelType,
+  GuildMember,
   Message,
   MessageEditOptions,
   MessageFlags,
@@ -78,6 +79,11 @@ const ALLOWED_ROUTING_ROLES = [
 const allowedRoutingRoleIds = new Set<string>(
   ALLOWED_ROUTING_ROLES.map((area) => area.roleId),
 );
+export const CLAIM_AREA_BYPASS_ROLE_IDS = [
+  "1478758261300789491",
+  "1520917936888352828",
+  "1521163046184288387",
+] as const;
 const areaSelectPattern =
   /^service_route_area_select:(ticket|proposal):([1-9]\d*):([1-9]\d*)$/;
 const CHANNEL_NAME_DEBOUNCE_MS = 2_500;
@@ -102,6 +108,24 @@ interface AreaSelectData {
   serviceKind: ServiceKind;
   channelId: string;
   initiatingStaffId: string;
+}
+
+export function canClaimService(
+  member: GuildMember,
+  assignment: Pick<
+    ServiceAssignment,
+    "serviceKind" | "ticketType" | "assignedRoleId"
+  >,
+): boolean {
+  if (!canManageTickets(member)) return false;
+  if (!assignment.assignedRoleId) return true;
+  if (member.roles.cache.has(assignment.assignedRoleId)) return true;
+
+  const specialRoleApplies =
+    assignment.serviceKind === "ticket" && assignment.ticketType !== "doacoes";
+  return specialRoleApplies && CLAIM_AREA_BYPASS_ROLE_IDS.some((roleId) =>
+    member.roles.cache.has(roleId),
+  );
 }
 
 type RouteOutcome =
@@ -658,10 +682,7 @@ async function claimService(
       };
     }
 
-    if (
-      assignment?.assignedRoleId &&
-      !interaction.member.roles.cache.has(assignment.assignedRoleId)
-    ) {
+    if (assignment && !canClaimService(interaction.member, assignment)) {
       return {
         error:
           `❌ Este atendimento está encaminhado para <@&${assignment.assignedRoleId}>.\n` +
