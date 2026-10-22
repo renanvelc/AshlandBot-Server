@@ -1,21 +1,20 @@
 import {
   ChatInputCommandInteraction,
-  GuildMember,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
 import { buildPropostaPanelMessage } from "../utils/propostaPanelView.js";
-import { canManageTickets } from "../utils/staff.js";
 
 export const setupPropostaCommand = {
   data: new SlashCommandBuilder()
     .setName("setup-proposta")
-    .setDescription("Envia uma prévia da Central de Propostas no canal atual."),
+    .setDescription("Envia uma prévia da Central de Propostas no canal atual.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    if (!interaction.guild || !canManageTickets(interaction.member as GuildMember)) {
+    if (!interaction.guild || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
       await interaction.reply({
-        content: "❌ Apenas membros autorizados da Staff podem testar a Central de Propostas.",
+        content: "❌ Você não possui permissão para usar este comando administrativo.",
         ephemeral: true,
       });
       return;

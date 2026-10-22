@@ -54,6 +54,7 @@ function createInteraction({ authorized = true, fetchedChannel, currentChannel }
         permissions: { has: () => authorized },
         roles: { cache: { has: () => false } },
       },
+      memberPermissions: { has: () => authorized },
       client: { user: { id: "bot" } },
       channel: currentChannel ?? null,
       guild: {
@@ -183,7 +184,7 @@ test("ambos os comandos preservam a autorização administrativa", async () => {
       assert.equal(channel.messages.length, 0);
       assert.equal(interaction.replies.length, 1);
       assert.equal(interaction.replies[0].ephemeral, true);
-      assert.match(interaction.replies[0].content, /Apenas membros autorizados/);
+      assert.match(interaction.replies[0].content, /não possui permissão/);
     }
   });
 });

@@ -1,20 +1,19 @@
 import {
   ChatInputCommandInteraction,
-  GuildMember,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import { canManageTickets } from "../utils/staff.js";
 import { buildTicketPanelMessage } from "../utils/ticketPanelView.js";
 
 export const sendTicketCommand = {
   data: new SlashCommandBuilder()
     .setName("send-ticket")
-    .setDescription("Envia a Central de Atendimento no canal configurado."),
+    .setDescription("Envia a Central de Atendimento no canal configurado.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    if (!interaction.guild || !canManageTickets(interaction.member as GuildMember)) {
-      await interaction.reply({ content: "❌ Apenas membros autorizados da Staff podem enviar a Central de Atendimento.", ephemeral: true });
+    if (!interaction.guild || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+      await interaction.reply({ content: "❌ Você não possui permissão para usar este comando administrativo.", ephemeral: true });
       return;
     }
 

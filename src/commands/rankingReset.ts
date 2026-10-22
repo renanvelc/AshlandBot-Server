@@ -4,33 +4,25 @@ import {
   ButtonInteraction,
   ButtonStyle,
   ChatInputCommandInteraction,
-  GuildMember,
+  PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
 import { ticketRankingStore } from "../data/ticketRanking.js";
 import { hasConfiguredStaffRole } from "../utils/staff.js";
 
-function isAuthorized(member: GuildMember): boolean {
-  const roleIds = process.env.RANKING_RESET_ROLE_IDS
-    ?.split(",")
-    .map((id) => id.trim())
-    .filter(Boolean);
-
-  return roleIds?.some((roleId) => member.roles.cache.has(roleId)) ?? false;
-}
-
 export const rankingResetCommand = {
   data: new SlashCommandBuilder()
     .setName("ranking-reset")
     .setDescription("Reseta o ranking de tickets fechados da Staff.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addUserOption((option) => option
       .setName("usuario")
       .setDescription("Usuário cujo ranking será resetado. Se não informado, reseta todo o ranking.")
       .setRequired(false)),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    if (!interaction.guild || !isAuthorized(interaction.member as GuildMember)) {
-      await interaction.reply({ content: "❌ Apenas membros autorizados da Staff podem resetar o ranking.", ephemeral: true });
+    if (!interaction.guild || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+      await interaction.reply({ content: "❌ Você não possui permissão para resetar o ranking.", ephemeral: true });
       return;
     }
 
@@ -79,9 +71,11 @@ export async function handleRankingResetButton(interaction: ButtonInteraction) {
   if (!match || !interaction.guild) return;
 
   const [, action, requesterId, targetId] = match;
-  const member = interaction.member as GuildMember;
 
-  if (interaction.user.id !== requesterId || !isAuthorized(member)) {
+  if (
+    interaction.user.id !== requesterId
+    || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)
+  ) {
     await interaction.reply({ content: "❌ Você não possui permissão para confirmar este reset.", ephemeral: true });
     return;
   }

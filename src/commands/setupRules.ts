@@ -1,20 +1,19 @@
 import {
   ChatInputCommandInteraction,
-  GuildMember,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
 import { buildRulesMessage } from "../utils/rulesView.js";
-import { canManageTickets } from "../utils/staff.js";
 
 export const setupRulesCommand = {
   data: new SlashCommandBuilder()
     .setName("setuprules")
-    .setDescription("Envia o painel de regras do servidor."),
+    .setDescription("Envia o painel de regras do servidor.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    if (!interaction.guild || !canManageTickets(interaction.member as GuildMember)) {
-      await interaction.reply({ content: "❌ Apenas membros autorizados da Staff podem configurar as regras.", ephemeral: true });
+    if (!interaction.guild || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+      await interaction.reply({ content: "❌ Você não possui permissão para usar este comando administrativo.", ephemeral: true });
       return;
     }
 

@@ -1,20 +1,19 @@
 import {
   ChatInputCommandInteraction,
-  GuildMember,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
-import { canManageTickets } from "../utils/staff.js";
 import { buildAllowlistPanelMessage } from "../utils/allowlistPanelView.js";
 
 export const sendAllowlistCommand = {
   data: new SlashCommandBuilder()
     .setName("send-allowlist")
-    .setDescription("Envia o painel de Allowlist no canal configurado."),
+    .setDescription("Envia o painel de Allowlist no canal configurado.")
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    if (!interaction.guild || !canManageTickets(interaction.member as GuildMember)) {
-      await interaction.reply({ content: "❌ Apenas membros autorizados da Staff podem enviar o painel de Allowlist.", ephemeral: true });
+    if (!interaction.guild || !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+      await interaction.reply({ content: "❌ Você não possui permissão para usar este comando administrativo.", ephemeral: true });
       return;
     }
 

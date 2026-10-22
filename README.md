@@ -51,7 +51,6 @@ Para uma instalação nova, copie `.env.example` para `.env` e preencha todas as
 - `MIN_ACCOUNT_AGE_DAYS`: idade mínima da conta Discord, em dias, para completar a entrada. Use `0` para desativar efetivamente a restrição; valores ausentes, vazios, inválidos ou negativos preservam a entrada normal por segurança.
 - `SECURITY_LOG_CHANNEL_ID`: canal que recebe os registros de contas abaixo da idade mínima e o resultado da DM e da remoção.
 - `ADMIN_ROLE_IDS`: IDs de cargos da Staff, separados por vírgula.
-- `RANKING_RESET_ROLE_IDS`: cargos autorizados a usar `/ranking-reset`, separados por vírgula.
 - `TICKET_PANEL_CHANNEL_ID`: canal onde `/send-ticket` publica a Central de Atendimento.
 - `PROPOSTA_CHANNEL_ID` e `PROPOSTA_CATEGORY_ID`: canal da Central de Propostas e categoria dos canais de proposta.
 - `SUGGESTION_CHANNEL_ID`: canal público em que mensagens textuais são transformadas em sugestões organizadas.

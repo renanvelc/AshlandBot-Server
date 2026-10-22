@@ -23,6 +23,7 @@ function createInteraction({ authorized = true, channel } = {}) {
     fetches,
     value: {
       member: member(authorized),
+      memberPermissions: { has: () => authorized },
       client: { user: { id: "bot" } },
       guild: {
         channels: {
@@ -78,7 +79,7 @@ test("send-allowlist rejeita membro sem autorização somente de forma ephemeral
     assert.equal(interaction.fetches.length, 0);
     assert.equal(interaction.replies.length, 1);
     assert.equal(interaction.replies[0].ephemeral, true);
-    assert.match(interaction.replies[0].content, /Apenas membros autorizados/);
+    assert.match(interaction.replies[0].content, /não possui permissão/);
   });
 });
 
@@ -131,7 +132,11 @@ test("send-allowlist envia diretamente o painel V2 e confirma de forma ephemeral
 
 test("setupallowlist continua respondendo à própria interação com o painel V2", async () => {
   const replies = [];
-  await setupAllowlistCommand.execute({ reply: async (payload) => replies.push(payload) });
+  await setupAllowlistCommand.execute({
+    guild: {},
+    memberPermissions: { has: () => true },
+    reply: async (payload) => replies.push(payload),
+  });
 
   assert.equal(replies.length, 1);
   assert.equal(replies[0].flags, MessageFlags.IsComponentsV2);
