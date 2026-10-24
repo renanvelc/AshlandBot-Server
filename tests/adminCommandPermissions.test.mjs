@@ -9,10 +9,8 @@ import {
   handleRankingResetButton,
   rankingResetCommand,
 } from "../dist/commands/rankingReset.js";
-import { sendAllowlistCommand } from "../dist/commands/sendAllowlist.js";
 import { sendPropostaCommand } from "../dist/commands/sendProposta.js";
 import { sendTicketCommand } from "../dist/commands/sendTicket.js";
-import { setupAllowlistCommand } from "../dist/commands/setupAllowlist.js";
 import { setupPropostaCommand } from "../dist/commands/setupProposta.js";
 import { setupRulesCommand } from "../dist/commands/setupRules.js";
 import { setupTicketCommand } from "../dist/commands/setupTicket.js";
@@ -21,9 +19,7 @@ import { ticketRankingStore } from "../dist/data/ticketRanking.js";
 
 const administrativeCommands = [
   setupTicketCommand,
-  setupAllowlistCommand,
   sendTicketCommand,
-  sendAllowlistCommand,
   setupRulesCommand,
   sendPropostaCommand,
   setupPropostaCommand,
@@ -81,7 +77,7 @@ async function withoutEnvironment(names, action) {
   }
 }
 
-test("os sete comandos administrativos serializam Administrator no payload REST", () => {
+test("os cinco comandos administrativos serializam Administrator no payload REST", () => {
   for (const command of administrativeCommands) {
     const data = command.data.toJSON();
     assert.equal(
@@ -103,10 +99,9 @@ test("membro comum é bloqueado antes de qualquer operação administrativa", as
   }
 });
 
-test("Administrator passa pela autorização dos sete comandos", async () => {
+test("Administrator passa pela autorização dos cinco comandos", async () => {
   await withoutEnvironment([
     "TICKET_PANEL_CHANNEL_ID",
-    "ALLOWLIST_PANEL_CHANNEL_ID",
     "GITBOOK_RULES_URL",
     "RULES_CHANNEL_ID",
     "PROPOSTA_CHANNEL_ID",
@@ -170,7 +165,7 @@ test("comandos públicos continuam sem restrição e executáveis por membro com
   assert.equal(rankingReplies.length, 1);
 });
 
-test("ranking-reset serializa Administrator e não consulta mais a allowlist antiga", () => {
+test("ranking-reset serializa Administrator e não consulta permissões legadas", () => {
   assert.equal(
     rankingResetCommand.data.toJSON().default_member_permissions,
     ADMINISTRATOR_PERMISSION,
@@ -344,15 +339,13 @@ test("sugestoes reset mantém proteção do comando pai e bloqueia antes do subc
   assert.equal(replies.length, 1);
 });
 
-test("o registro REST continua incluindo os sete payloads administrativos", () => {
+test("o registro REST continua incluindo os cinco payloads administrativos", () => {
   const source = readFileSync(join(process.cwd(), "src", "index.ts"), "utf8");
 
   for (const command of administrativeCommands) {
     const exportName = {
       "setup-ticket": "setupTicketCommand",
-      setupallowlist: "setupAllowlistCommand",
       "send-ticket": "sendTicketCommand",
-      "send-allowlist": "sendAllowlistCommand",
       setuprules: "setupRulesCommand",
       "send-proposta": "sendPropostaCommand",
       "setup-proposta": "setupPropostaCommand",

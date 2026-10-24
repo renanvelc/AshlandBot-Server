@@ -1,20 +1,16 @@
-import "dotenv/config";
 import type { Server } from "node:http";
 
 import {
   Client,
   GatewayIntentBits,
   REST,
-  Routes,
   Events,
   Partials,
 } from "discord.js";
 
 import { setupTicketCommand } from "./commands/setupTicket.js";
-import { setupAllowlistCommand } from "./commands/setupAllowlist.js";
 import { pingCommand } from "./commands/ping.js";
 import { handleInteraction } from "./events/interactionCreate.js";
-import { resumeAllowlistQuestionnaires } from "./handlers/allowlistResume.js";
 import { rankingCommand } from "./commands/ranking.js";
 import { rankingResetCommand } from "./commands/rankingReset.js";
 import {
@@ -23,7 +19,6 @@ import {
 } from "./utils/botPresence.js";
 import { setupRulesCommand } from "./commands/setupRules.js";
 import { sendTicketCommand } from "./commands/sendTicket.js";
-import { sendAllowlistCommand } from "./commands/sendAllowlist.js";
 import { sendPropostaCommand } from "./commands/sendProposta.js";
 import { setupPropostaCommand } from "./commands/setupProposta.js";
 import { handleMessageCreate } from "./events/messageCreate.js";
@@ -38,38 +33,30 @@ import {
   stopDenunciaEvidenceSourceServer,
 } from "./services/denunciaEvidenceSourceServer.js";
 import { hydrateGuildMemberCache } from "./services/guildMemberCacheHydration.js";
+import { syncGuildCommands } from "./services/guildCommandSync.js";
+import { runReadyInitialization } from "./services/readyInitialization.js";
+import {
+  applyDiscordRuntimeIdentity,
+  getAppEnvironment,
+  getSqliteDatabasePath,
+  resolveDiscordRuntimeIdentity,
+} from "./config/runtimeEnvironment.js";
 
 // ==========================================
 // CONFIGURAÇÕES
 // ==========================================
 
-const token = process.env.DISCORD_TOKEN;
-const clientId = process.env.CLIENT_ID;
-const guildId = process.env.GUILD_ID;
+const runtimeIdentity = resolveDiscordRuntimeIdentity(process.env);
+applyDiscordRuntimeIdentity(process.env, runtimeIdentity);
+const token = runtimeIdentity.token;
+const clientId = runtimeIdentity.clientId;
+const guildId = runtimeIdentity.guildId;
 const suggestionChannelId = process.env.SUGGESTION_CHANNEL_ID;
 const enablePresence = process.env.ENABLE_PRESENCE?.toLowerCase() === "true";
 
 // ==========================================
 // VALIDAÇÃO DO .ENV
 // ==========================================
-
-if (!token) {
-  throw new Error(
-    "❌ DISCORD_TOKEN não foi encontrado no arquivo .env"
-  );
-}
-
-if (!clientId) {
-  throw new Error(
-    "❌ CLIENT_ID não foi encontrado no arquivo .env"
-  );
-}
-
-if (!guildId) {
-  throw new Error(
-    "❌ GUILD_ID não foi encontrado no arquivo .env"
-  );
-}
 
 if (!suggestionChannelId) {
   throw new Error(
@@ -79,6 +66,8 @@ if (!suggestionChannelId) {
 
 const validClientId: string = clientId;
 const validGuildId: string = guildId;
+
+console.log(`[CONFIG] ambiente=${getAppEnvironment()} sqlite=${getSqliteDatabasePath()}`);
 
 // ==========================================
 // CLIENT
@@ -110,57 +99,22 @@ async function registerCommands() {
   const commands = [
     pingCommand.data.toJSON(),
     setupTicketCommand.data.toJSON(),
-    setupAllowlistCommand.data.toJSON(),
     rankingCommand.data.toJSON(),
     rankingResetCommand.data.toJSON(),
     setupRulesCommand.data.toJSON(),
     sendTicketCommand.data.toJSON(),
-    sendAllowlistCommand.data.toJSON(),
     sendPropostaCommand.data.toJSON(),
     setupPropostaCommand.data.toJSON(),
     sugestoesCommand.data.toJSON(),
   ];
 
-  console.log("🧹 Limpando comandos antigos...");
-
-  await rest.put(
-    Routes.applicationCommands(validClientId),
-    {
-      body: [],
-    }
-  );
-
-  console.log("✅ Comandos globais antigos removidos!");
-
-  await rest.put(
-    Routes.applicationGuildCommands(
-      validClientId,
-      validGuildId
-    ),
-    {
-      body: [],
-    }
-  );
-
-  console.log("✅ Comandos antigos removidos!");
-
-  console.log("📋 Registrando comandos atuais:");
-
-  for (const command of commands) {
-    console.log(`➡️ /${command.name}`);
+  const result = await syncGuildCommands(rest, validClientId, validGuildId, commands);
+  if (result.failed.length > 0) {
+    throw new Error(
+      `A reconciliação terminou com ${result.failed.length} comando(s) não sincronizado(s).`,
+    );
   }
-
-  await rest.put(
-    Routes.applicationGuildCommands(
-      validClientId,
-      validGuildId
-    ),
-    {
-      body: commands,
-    }
-  );
-
-  console.log("✅ Comandos registrados com sucesso!");
+  return result;
 }
 // ==========================================
 // INTERAÇÕES
@@ -202,22 +156,10 @@ client.once(
       startRotatingPresence(client);
     }
 
-    await hydrateGuildMemberCache(bot, validGuildId);
-
-    try {
-
-      await resumeAllowlistQuestionnaires(client);
-
-      await registerCommands();
-
-    } catch (error) {
-
-      console.error(
-        "❌ Erro ao registrar comandos:",
-        error
-      );
-
-    }
+    await runReadyInitialization({
+      hydrateMembers: () => hydrateGuildMemberCache(bot, validGuildId),
+      syncCommands: registerCommands,
+    });
   }
 );
 

@@ -14,11 +14,9 @@ import {
 } from "./denunciasBridgeService.js";
 import { grantTicketParticipantAccess } from "./ticketParticipantService.js";
 import { canManageTickets } from "../utils/staff.js";
+import { configuredDenunciaManagerRoleIds } from "../config/discordResources.js";
 
-export const DENUNCIA_PARTICIPANT_MANAGER_ROLE_IDS = [
-  "1542750669520244836",
-  "1548455499870113882",
-] as const;
+export const DENUNCIA_PARTICIPANT_MANAGER_ROLE_IDS = configuredDenunciaManagerRoleIds();
 
 export function canAddDenunciado(member: Pick<GuildMember, "roles">): boolean {
   return DENUNCIA_PARTICIPANT_MANAGER_ROLE_IDS.some((roleId) =>

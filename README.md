@@ -1,6 +1,6 @@
 # AshlandBot
 
-Bot Discord do servidor Ashland, com Tickets, Allowlist, propostas e ranking de atendimentos.
+Bot Discord do servidor Ashland, com tickets, propostas e ranking de atendimentos.
 
 ## Requisitos
 
@@ -54,10 +54,8 @@ Para uma instalação nova, copie `.env.example` para `.env` e preencha todas as
 - `TICKET_PANEL_CHANNEL_ID`: canal onde `/send-ticket` publica a Central de Atendimento.
 - `PROPOSTA_CHANNEL_ID` e `PROPOSTA_CATEGORY_ID`: canal da Central de Propostas e categoria dos canais de proposta.
 - `SUGGESTION_CHANNEL_ID`: canal público em que mensagens textuais são transformadas em sugestões organizadas.
-- `ALLOWLIST_PANEL_CHANNEL_ID`: canal público onde `/send-allowlist` publica o painel para os jogadores iniciarem a Allowlist.
-- `ALLOWLIST_TICKET_CATEGORY_ID`, `SUPPORT_TICKET_CATEGORY_ID`, `DENUNCIA_TICKET_CATEGORY_ID`, `BUGS_TICKET_CATEGORY_ID`, `EVENTOS_TICKET_CATEGORY_ID`, `CREATORS_TICKET_CATEGORY_ID`, `LORE_TICKET_CATEGORY_ID`, `FINANCEIRO_TICKET_CATEGORY_ID`, `DOACOES_TICKET_CATEGORY_ID`: categorias dos tickets.
+- `SUPPORT_TICKET_CATEGORY_ID`, `DENUNCIA_TICKET_CATEGORY_ID`, `BUGS_TICKET_CATEGORY_ID`, `EVENTOS_TICKET_CATEGORY_ID`, `CREATORS_TICKET_CATEGORY_ID`, `LORE_TICKET_CATEGORY_ID`, `FINANCEIRO_TICKET_CATEGORY_ID`, `DOACOES_TICKET_CATEGORY_ID`: categorias dos tickets.
 - `LOG_CHANNEL_ID`: canal que recebe transcripts.
-- `ALLOWLIST_REVIEW_CHANNEL_ID`, `ALLOWLIST_ENTREVISTA_ROLE_ID`, `ALLOWLIST_APPROVED_CHANNEL_ID`, `ALLOWLIST_INTERVIEW_VOICE_CHANNEL_ID`: configuração do fluxo de Allowlist.
 - `GITBOOK_RULES_URL` e `RULES_CHANNEL_ID`: URL e canal usados por `/setuprules`.
 
 ### Entrada e saída de membros

@@ -11,7 +11,9 @@ module.exports = {
       max_memory_restart: "500M",
       restart_delay: 5000,
       env: {
-        NODE_ENV: "production"
+        NODE_ENV: "production",
+        APP_ENV: "production",
+        SQLITE_DB_PATH: "./data/ashlandbot.sqlite"
       }
     }
   ]

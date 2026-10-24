@@ -1,7 +1,8 @@
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+import { getSqliteDatabasePath } from "../config/runtimeEnvironment.js";
 
 export type ServiceKind = "ticket" | "proposal";
 export type DenunciaReportStatus = "OPEN" | "IN_ANALYSIS" | "COMPLETED";
@@ -150,7 +151,7 @@ interface NotificationHistoryRow {
   sent_at: number;
 }
 
-const databasePath = join(process.cwd(), "data", "ashlandbot.sqlite");
+const databasePath = getSqliteDatabasePath();
 mkdirSync(dirname(databasePath), { recursive: true });
 
 const database = new Database(databasePath);

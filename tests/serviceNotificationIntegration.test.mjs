@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { ButtonStyle } from "discord.js";
@@ -58,18 +58,4 @@ test("interactionCreate roteia somente os dois customIds exatos ao handler corre
 test("painéis públicos de tickets e propostas não recebem ações de notificação", () => {
   assert.equal(customIds(buildTicketPanelMessage().components).includes("ticket_notify"), false);
   assert.equal(customIds(buildPropostaPanelMessage().components).includes("proposta_notify"), false);
-});
-
-test("arquivos da Allowlist não contêm botão, label ou customIds de notificação", () => {
-  const roots = [
-    join(process.cwd(), "src", "utils"),
-    join(process.cwd(), "src", "handlers"),
-  ];
-  const sources = roots.flatMap((root) =>
-    readdirSync(root)
-      .filter((name) => name.toLowerCase().includes("allowlist") && name.endsWith(".ts"))
-      .map((name) => readFileSync(join(root, name), "utf8"))
-  ).join("\n");
-
-  assert.doesNotMatch(sources, /ticket_notify|proposta_notify|Notificar/);
 });

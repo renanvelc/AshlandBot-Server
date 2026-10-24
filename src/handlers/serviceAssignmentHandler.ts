@@ -39,6 +39,10 @@ import {
   type DenunciaServiceMessageRefreshResult,
   type DenunciaServiceRefreshOperation,
 } from "../services/denunciaServiceMessageRefresh.js";
+import {
+  configuredClaimBypassRoleIds,
+  configuredRoutingRoles,
+} from "../config/discordResources.js";
 
 export {
   buildServiceActionRow,
@@ -56,34 +60,11 @@ const buttonIds: Record<ServiceKind, { claim: string; route: string; close: stri
   },
 };
 
-const ALLOWED_ROUTING_ROLES = [
-  { label: "C-Level", roleId: "1520917936888352828" },
-  { label: "Administrador", roleId: "1520917033393586296" },
-  { label: "Supervisor", roleId: "1541221082940313670" },
-  { label: "Moderador", roleId: "1520918513328455829" },
-  { label: "Equipe Polícia", roleId: "1542600505262608456" },
-  { label: "Equipe Mecânica", roleId: "1542601150048632932" },
-  { label: "Equipe Lore", roleId: "1542739636898758706" },
-  { label: "Equipe Denúncias", roleId: "1542750669520244836" },
-  { label: "Equipe Eventos", roleId: "1544080659386077224" },
-  { label: "Equipe Bombeiros", roleId: "1547744695462142042" },
-  { label: "Equipe Hospital", roleId: "1547744816450764891" },
-  { label: "Equipe Comércios", roleId: "1547745022290432043" },
-  { label: "Equipe Creators", roleId: "1547745200942751864" },
-  { label: "Equipe Universidade", roleId: "1547745286481387551" },
-  { label: "Equipe Judiciário", roleId: "1547745398670622740" },
-  { label: "Equipe Ilegal", roleId: "1547745566291787868" },
-  { label: "Equipe Comunicações", roleId: "1547745688799150121" },
-  { label: "Equipe Financeiro", roleId: "1547745797586554910" },
-] as const;
+const ALLOWED_ROUTING_ROLES = configuredRoutingRoles();
 const allowedRoutingRoleIds = new Set<string>(
   ALLOWED_ROUTING_ROLES.map((area) => area.roleId),
 );
-export const CLAIM_AREA_BYPASS_ROLE_IDS = [
-  "1478758261300789491",
-  "1520917936888352828",
-  "1521163046184288387",
-] as const;
+export const CLAIM_AREA_BYPASS_ROLE_IDS = configuredClaimBypassRoleIds();
 const areaSelectPattern =
   /^service_route_area_select:(ticket|proposal):([1-9]\d*):([1-9]\d*)$/;
 const CHANNEL_NAME_DEBOUNCE_MS = 2_500;

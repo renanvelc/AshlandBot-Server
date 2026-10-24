@@ -303,10 +303,10 @@ $pm2DescribeOutput = @(& $pm2 describe "AshlandBot" 2>&1)
 $pm2DescribeExitCode = $LASTEXITCODE
 
 if ($pm2DescribeExitCode -eq 0) {
-  Write-Host "Reiniciando AshlandBot com variáveis de ambiente atualizadas..."
+  Write-Host "Reiniciando AshlandBot pelo ecosystem.config.cjs com variáveis de ambiente atualizadas..."
   Invoke-CheckedCommand `
     -Executable $pm2 `
-    -CommandArguments @("restart", "AshlandBot", "--update-env") `
+    -CommandArguments @("startOrRestart", $ecosystemConfig, "--only", "AshlandBot", "--update-env") `
     -FailureMessage "Não foi possível reiniciar AshlandBot no PM2."
 } elseif (
   $pm2DescribeExitCode -eq 1 -and

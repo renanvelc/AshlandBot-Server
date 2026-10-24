@@ -257,15 +257,6 @@ test("bots, o próprio executor e seletor alheio são rejeitados", async () => {
   assert.equal(foreign.replies[0].flags, MessageFlags.Ephemeral);
 });
 
-test("painéis públicos e views da Allowlist permanecem sem o novo botão", async () => {
-  const sources = await Promise.all([
-    "../src/utils/allowlistPanelView.ts",
-    "../src/utils/allowlistServiceView.ts",
-    "../src/utils/allowlistReviewView.ts",
-  ].map((path) => readFile(new URL(path, import.meta.url), "utf8")));
-  assert.doesNotMatch(sources.join("\n"), /ticket_add_player|proposta_add_player|Adicionar/);
-});
-
 test("slash commands antigos não permanecem no registro REST nem no roteamento", async () => {
   const [indexSource, interactionSource] = await Promise.all([
     readFile(new URL("../src/index.ts", import.meta.url), "utf8"),

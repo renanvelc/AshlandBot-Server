@@ -44,7 +44,7 @@ test("DM usa somente Components V2 com Container, textos e botão Link correto",
   assert.equal("custom_id" in button, false);
 });
 
-test("mapeia todos os atendimentos contemplados e exclui Allowlist", () => {
+test("mapeia todos os atendimentos contemplados e exclui tipos desconhecidos", () => {
   assert.deepEqual(
     [
       "suporte",
@@ -70,7 +70,7 @@ test("mapeia todos os atendimentos contemplados e exclui Allowlist", () => {
     ],
   );
   assert.equal(getServiceNotificationName("proposal", null), "Propostas de Comércios");
-  assert.equal(getServiceNotificationName("ticket", "allowlist"), undefined);
+  assert.equal(getServiceNotificationName("ticket", "unsupported"), undefined);
   assert.equal(getServiceNotificationName("ticket", null), undefined);
 });
 
@@ -100,7 +100,7 @@ test("tipo não suportado é rejeitado sem fallback baseado em texto dinâmico",
       guildId: "1",
       channelId: "2",
       serviceKind: "ticket",
-      ticketType: "allowlist",
+      ticketType: "unsupported",
       staffDisplayName: "Staff",
     }),
     /não suportado/,

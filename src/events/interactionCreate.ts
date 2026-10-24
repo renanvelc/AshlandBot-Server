@@ -7,17 +7,9 @@ import {
   TextInputStyle,
 } from "discord.js";
 
-import { setupAllowlistCommand } from "../commands/setupAllowlist.js";
-import {
-  handleAllowlistButton,
-  handleAllowlistModal,
-} from "../handlers/allowlistHandler.js";
-
-
 import {
   requestCloseTicket,
   confirmCloseTicket,
-  confirmCloseAllowlist,
   cancelCloseTicket,
 } from "../handlers/closeTicket.js";
 
@@ -28,7 +20,6 @@ import { rankingCommand } from "../commands/ranking.js";
 import { handleRankingResetButton, rankingResetCommand } from "../commands/rankingReset.js";
 import { setupRulesCommand } from "../commands/setupRules.js";
 import { sendTicketCommand } from "../commands/sendTicket.js";
-import { sendAllowlistCommand } from "../commands/sendAllowlist.js";
 import { sendPropostaCommand } from "../commands/sendProposta.js";
 import { setupPropostaCommand } from "../commands/setupProposta.js";
 import { handlePropostaButton, handlePropostaModal } from "../handlers/propostaHandler.js";
@@ -68,12 +59,10 @@ const commands = new Collection<string, any>();
 
 commands.set(pingCommand.data.name, pingCommand);
 commands.set(setupTicketCommand.data.name, setupTicketCommand);
-commands.set(setupAllowlistCommand.data.name, setupAllowlistCommand);
 commands.set(rankingCommand.data.name, rankingCommand);
 commands.set(rankingResetCommand.data.name, rankingResetCommand);
 commands.set(setupRulesCommand.data.name, setupRulesCommand);
 commands.set(sendTicketCommand.data.name, sendTicketCommand);
-commands.set(sendAllowlistCommand.data.name, sendAllowlistCommand);
 commands.set(sendPropostaCommand.data.name, sendPropostaCommand);
 commands.set(setupPropostaCommand.data.name, setupPropostaCommand);
 commands.set(sugestoesCommand.data.name, sugestoesCommand);
@@ -623,17 +612,6 @@ if (type === "ilegal") {
     return;
   }
 
-  // ======================================
-  // ALLOWLIST
-  // ======================================
-
-if (
-  interaction.customId === "allowlist_modal" ||
-  interaction.customId.startsWith("allowlist_reject_modal_")
-) {
-  await handleAllowlistModal(interaction);
-  return;
-}
   // --------------------------------------
   // SUPORTE
   // --------------------------------------
@@ -935,40 +913,9 @@ if (interaction.customId === "ticket_modal_ilegal") {
 
     console.log(`🔘 Botão clicado: ${interaction.customId}`);
 
- // ======================================
-// ALLOWLIST
-// ======================================
-
-if (
-  interaction.customId === "allowlist_open" ||
-  interaction.customId === "allowlist_questionnaire_start" ||
-  interaction.customId === "allowlist_ticket_close" ||
-  interaction.customId.startsWith("allowlist_approve_") ||
-  interaction.customId.startsWith("allowlist_reject_")
-) {
-
-  console.log(
-    `🔥 Encaminhando para Allowlist: ${interaction.customId}`
-  );
-
-  await handleAllowlistButton(interaction);
-
-  return;
-}
-
     // ======================================
     // FECHAR TICKET
     // ======================================
-
-    if (interaction.customId === "allowlist_close_confirm") {
-      await confirmCloseAllowlist(interaction);
-      return;
-    }
-
-    if (interaction.customId === "allowlist_close_cancel") {
-      await cancelCloseTicket(interaction);
-      return;
-    }
 
     if (interaction.customId === "ticket_close") {
       await requestCloseTicket(interaction);

@@ -1,29 +1,12 @@
 import { PermissionFlagsBits } from "discord.js";
+import {
+  configuredAdditionalViewRoleIds,
+  configuredInitialTicketRoleIds,
+} from "../config/discordResources.js";
 
-export const INITIAL_TICKET_ROLE_IDS: Readonly<Record<string, string | null>> = {
-  suporte: "1520918376065798326",
-  denuncia: "1542750669520244836",
-  bugs: null,
-  eventos: "1544080659386077224",
-  creators: "1547745200942751864",
-  lore: "1542739636898758706",
-  financeiro: "1547745797586554910",
-  doacoes: null,
-  ilegal: "1547745566291787868",
-};
+export const INITIAL_TICKET_ROLE_IDS = configuredInitialTicketRoleIds();
 
-const ADDITIONAL_VIEW_ROLE_IDS: Readonly<Record<string, readonly string[]>> = {
-  suporte: [],
-  denuncia: ["1548455499870113882"],
-  bugs: ["1520918376065798326"],
-  eventos: ["1520917936888352828", "1548455576835596348"],
-  creators: ["1548455771333853407"],
-  lore: ["1548455429808455740"],
-  financeiro: ["1548456155028922518"],
-  doacoes: [],
-  ilegal: ["1547745566291787868", "1548456025508675697"],
-  proposta: ["1547745022290432043", "1548455755815063572"],
-};
+const ADDITIONAL_VIEW_ROLE_IDS = configuredAdditionalViewRoleIds();
 
 const DISCORD_ROLE_ID_PATTERN = /^[1-9]\d{16,19}$/;
 

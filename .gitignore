@@ -3,9 +3,11 @@ dist/
 .env
 .env.*
 !.env.example
+!.env.development.example
 data/*.sqlite
 data/*.sqlite-shm
 data/*.sqlite-wal
+data/nexore-dev.sqlite*
 logs/
 .pm2/
 npm-debug.log*

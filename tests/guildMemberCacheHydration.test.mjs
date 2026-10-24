@@ -149,16 +149,18 @@ test("membro completo presente após hidratação fornece joinedTimestamp na sa�
   assert.doesNotMatch(serialized, /Não disponível/);
 });
 
-test("ClientReady registra a hidratação para a guild validada", () => {
+test("ClientReady delega hidratação e sincronização para etapas independentes", () => {
   const source = readFileSync(join(process.cwd(), "src", "index.ts"), "utf8");
   const readyStart = source.indexOf("Events.ClientReady");
+  const initialization = source.indexOf("await runReadyInitialization({", readyStart);
   const hydration = source.indexOf(
-    "await hydrateGuildMemberCache(bot, validGuildId);",
-    readyStart,
+    "hydrateMembers: () => hydrateGuildMemberCache(bot, validGuildId)",
+    initialization,
   );
-  const commandRegistration = source.indexOf("await registerCommands();", readyStart);
+  const commandRegistration = source.indexOf("syncCommands: registerCommands", initialization);
 
   assert.ok(readyStart >= 0);
-  assert.ok(hydration > readyStart);
+  assert.ok(initialization > readyStart);
+  assert.ok(hydration > initialization);
   assert.ok(commandRegistration > hydration);
 });

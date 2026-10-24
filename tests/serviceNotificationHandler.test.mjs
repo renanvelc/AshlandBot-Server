@@ -192,7 +192,7 @@ test("rejeita autor ausente, auto-notificação e tipo não contemplado antes da
   for (const [setup, expected] of [
     [harness({ assignment: assignment({ requesterUserId: null }) }), /autor original/],
     [harness({ assignment: assignment({ requesterUserId: "staff-1" }) }), /si mesmo/],
-    [harness({ assignment: assignment({ ticketType: "allowlist" }) }), /tipo de atendimento/],
+    [harness({ assignment: assignment({ ticketType: "unsupported" }) }), /tipo de atendimento/],
   ]) {
     await run(setup);
     assert.equal(setup.calls.reserve.length, 0);

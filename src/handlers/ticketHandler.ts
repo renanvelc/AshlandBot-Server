@@ -29,6 +29,7 @@ import {
   isCommonTicketType,
 } from "../utils/ticketServiceView.js";
 import { buildDenunciaServiceMessage } from "../utils/denunciaServiceView.js";
+import { configuredIlegalCategoryId } from "../config/discordResources.js";
 
 interface TicketData {
   name?: string;
@@ -62,7 +63,7 @@ const defaultCreateTicketDependencies: CreateTicketDependencies = {
   bridgeCreatedTicket,
 };
 
-export const ILEGAL_TICKET_CATEGORY_ID = "1560795330646376549";
+export const ILEGAL_TICKET_CATEGORY_ID = configuredIlegalCategoryId();
 
 export function buildInitialDenunciaStatusFields(type: string): APIEmbedField[] {
   return type === "denuncia"

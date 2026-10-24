@@ -6,8 +6,6 @@ import {
   ComponentType,
 } from "discord.js";
 
-import { allowlistStore } from "../data/allowlistStore.js";
-
 function componentData(component: unknown): Record<string, unknown> | undefined {
   if (!component || typeof component !== "object") {
     return undefined;
@@ -215,38 +213,6 @@ while (true) {
     transcript += serializeTranscriptEmbeds(message.embeds);
 
     transcript += "\n";
-  }
-
-  // ==========================================
-  // RESPOSTAS DA ALLOWLIST
-  // ==========================================
-
-  const answers = allowlistStore.getAnswers(ticketChannel.id);
-
-  if (answers && answers.length > 0) {
-
-    transcript += "\n";
-    transcript += "========================================\n";
-    transcript += "     RESPOSTAS DA ALLOWLIST\n";
-    transcript += "========================================\n\n";
-
-    answers.forEach((item, index) => {
-
-      transcript +=
-        `PERGUNTA ${index + 1}\n`;
-
-      transcript +=
-        `${item.question}\n\n`;
-
-      transcript +=
-        "RESPOSTA:\n";
-
-      transcript +=
-        `${item.answer}\n\n`;
-
-      transcript +=
-        "----------------------------------------\n\n";
-    });
   }
 
   // ==========================================

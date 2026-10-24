@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+import { getSqliteDatabasePath } from "../config/runtimeEnvironment.js";
 import { triggerDenunciaEvidenceSync } from "../services/denunciaEvidenceSyncTrigger.js";
 
 export const DENUNCIA_EVIDENCE_SCHEMA_VERSION = 3;
@@ -716,6 +717,6 @@ export function createDenunciaEvidenceStore(databasePath: string) {
   };
 }
 
-const defaultDatabasePath = join(process.cwd(), "data", "ashlandbot.sqlite");
+const defaultDatabasePath = getSqliteDatabasePath();
 export const denunciaEvidenceStore = createDenunciaEvidenceStore(defaultDatabasePath);
 export type DenunciaEvidenceStore = ReturnType<typeof createDenunciaEvidenceStore>;
