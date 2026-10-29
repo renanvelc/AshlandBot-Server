@@ -56,6 +56,9 @@ test("mapeia todos os atendimentos contemplados e exclui tipos desconhecidos", (
       "financeiro",
       "doacoes",
       "ilegal",
+      "fraternidade",
+      "universidade",
+      "parcerias",
     ].map((ticketType) => getServiceNotificationName("ticket", ticketType)),
     [
       "Suporte",
@@ -67,6 +70,9 @@ test("mapeia todos os atendimentos contemplados e exclui tipos desconhecidos", (
       "Financeiro",
       "Doações",
       "Ilegal",
+      "Fraternidade",
+      "Universidade",
+      "Parcerias",
     ],
   );
   assert.equal(getServiceNotificationName("proposal", null), "Propostas de Comércios");

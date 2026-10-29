@@ -66,6 +66,23 @@ test("atendimentos sem área continuam disponíveis para qualquer staff autoriza
   );
 });
 
+test("Parcerias usa atendimento geral sem equipe exclusiva", () => {
+  const parcerias = assignment({ ticketType: "parcerias", assignedRoleId: null });
+  assert.equal(canClaimService(member([]), parcerias), true);
+  assert.equal(canClaimService(member([], false), parcerias), false);
+});
+
+test("Fraternidade e Universidade exigem a equipe encaminhada", () => {
+  for (const [ticketType, roleId] of [
+    ["fraternidade", "1521162540825186344"],
+    ["universidade", "1547745286481387551"],
+  ]) {
+    const routed = assignment({ ticketType, assignedRoleId: roleId });
+    assert.equal(canClaimService(member([]), routed), false);
+    assert.equal(canClaimService(member([roleId]), routed), true);
+  }
+});
+
 test("persistência continua impedindo segundo claim e claim durante fechamento", () => {
   const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const channelId = `claim-authorization-${suffix}`;

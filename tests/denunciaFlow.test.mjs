@@ -319,6 +319,9 @@ test("todos os tickets comuns persistem o autor original da interação", async 
     financeiro: "FINANCEIRO_TICKET_CATEGORY_ID",
     doacoes: "DOACOES_TICKET_CATEGORY_ID",
     ilegal: null,
+    fraternidade: "FRATERNIDADE_TICKET_CATEGORY_ID",
+    universidade: "UNIVERSIDADE_TICKET_CATEGORY_ID",
+    parcerias: "PARCERIAS_TICKET_CATEGORY_ID",
   };
   const previousValues = Object.fromEntries(
     [...Object.values(categoryVariables).filter(Boolean), "GLOBAL_TICKET_ROLE_IDS"]

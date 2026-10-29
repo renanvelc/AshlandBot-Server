@@ -29,7 +29,10 @@ import {
   isCommonTicketType,
 } from "../utils/ticketServiceView.js";
 import { buildDenunciaServiceMessage } from "../utils/denunciaServiceView.js";
-import { configuredIlegalCategoryId } from "../config/discordResources.js";
+import {
+  configuredIlegalCategoryId,
+  configuredTicketCategoryIds,
+} from "../config/discordResources.js";
 
 interface TicketData {
   name?: string;
@@ -129,17 +132,7 @@ export async function createTicket(
     const member = interaction.member as GuildMember;
     const requesterUserId = interaction.user.id;
 
-  const categoryIds: Record<string, string | undefined> = {
-  suporte: process.env.SUPPORT_TICKET_CATEGORY_ID,
-  denuncia: process.env.DENUNCIA_TICKET_CATEGORY_ID,
-  bugs: process.env.BUGS_TICKET_CATEGORY_ID,
-  eventos: process.env.EVENTOS_TICKET_CATEGORY_ID,
-  creators: process.env.CREATORS_TICKET_CATEGORY_ID,
-  lore: process.env.LORE_TICKET_CATEGORY_ID,
-  financeiro: process.env.FINANCEIRO_TICKET_CATEGORY_ID,
-  doacoes: process.env.DOACOES_TICKET_CATEGORY_ID,
-  ilegal: ILEGAL_TICKET_CATEGORY_ID,
-};
+  const categoryIds = configuredTicketCategoryIds();
 
 const categoryId = categoryIds[type];
 
@@ -169,6 +162,9 @@ const categoryId = categoryIds[type];
   financeiro: "financeiro",
   doacoes: "doacoes",
   ilegal: "ilegal",
+  fraternidade: "fraternidade",
+  universidade: "universidade",
+  parcerias: "parcerias",
 };
 
     const ticketType = typeNames[type] ?? "ticket";
@@ -282,7 +278,7 @@ let ticketEmbed: EmbedBuilder;
 
 if (type === "suporte") {
   ticketEmbed = new EmbedBuilder()
-    .setTitle("Solicitação de Suporte")
+    .setTitle("Atendimento — Suporte")
     .setDescription(
       `Olá, ${member}!\n\n` +
       `Sua solicitação foi registrada. A equipe responsável irá atender você em breve.`
@@ -359,7 +355,7 @@ if (type === "suporte") {
     } else if (type === "eventos") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("Solicitação de Evento")
+    .setTitle("Atendimento — Eventos")
     .setDescription(
       `Olá, ${member}!\n\n` +
       `Sua solicitação de evento foi registrada e será analisada pela equipe responsável.`
@@ -405,7 +401,7 @@ if (type === "suporte") {
     } else if (type === "creators") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("Solicitação de Creator")
+    .setTitle("Atendimento — Creator")
     .setDescription(
       "A solicitação foi registrada e será analisada pela equipe responsável."
     )
@@ -435,7 +431,7 @@ if (type === "suporte") {
     } else if (type === "lore") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("Solicitação de Lore")
+    .setTitle("Atendimento — Lore")
     .setDescription(
       "A solicitação relacionada à Lore foi registrada e será analisada pela equipe responsável."
     )
@@ -495,7 +491,7 @@ if (type === "suporte") {
     } else if (type === "doacoes") {
 
   ticketEmbed = new EmbedBuilder()
-    .setTitle("Solicitação de Doação")
+    .setTitle("Atendimento — Doação")
     .setDescription(
       "Sua solicitação relacionada a doações foi registrada e será analisada pela equipe responsável."
     )

@@ -37,8 +37,42 @@ export const sendTicketCommand = {
     }
 
     try {
+      const existingPanelMessageId = process.env.TICKET_PANEL_MESSAGE_ID?.trim();
+      if (existingPanelMessageId) {
+        const existingPanel = await channel.messages.fetch(existingPanelMessageId).catch(() => null);
+        if (!existingPanel) {
+          await interaction.reply({
+            content:
+              "❌ A mensagem configurada em TICKET_PANEL_MESSAGE_ID não foi encontrada. " +
+              "Confira o canal e o ID; nenhuma nova mensagem foi publicada.",
+            ephemeral: true,
+          });
+          return;
+        }
+        if (existingPanel.author.id !== interaction.client.user.id) {
+          await interaction.reply({
+            content:
+              "❌ A mensagem configurada não pertence a este bot e não pode ser atualizada. " +
+              "Nenhuma nova mensagem foi publicada.",
+            ephemeral: true,
+          });
+          return;
+        }
+        await existingPanel.edit(buildTicketPanelMessage());
+        await interaction.reply({
+          content: `✅ Central de Atendimento atualizada sem criar outra mensagem em ${channel}.`,
+          ephemeral: true,
+        });
+        return;
+      }
+
       await channel.send(buildTicketPanelMessage());
-      await interaction.reply({ content: `✅ Central de Atendimento enviada com sucesso em ${channel}.`, ephemeral: true });
+      await interaction.reply({
+        content:
+          `✅ Central de Atendimento enviada com sucesso em ${channel}. ` +
+          "Configure TICKET_PANEL_MESSAGE_ID com o ID da mensagem para que futuras execuções a atualizem sem duplicação.",
+        ephemeral: true,
+      });
     } catch (error) {
       console.error("Não foi possível enviar a Central de Atendimento:", error);
       await interaction.reply({ content: "❌ Ocorreu um erro ao enviar a Central de Atendimento. Verifique as permissões do bot.", ephemeral: true });

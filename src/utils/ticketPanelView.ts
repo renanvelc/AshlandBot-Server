@@ -66,6 +66,21 @@ function buildTicketTypeMenuRow(): ActionRowBuilder<StringSelectMenuBuilder> {
         .setDescription("Atendimento relacionado a assuntos ilegais")
         .setEmoji("⚖️")
         .setValue("ilegal"),
+      new StringSelectMenuOptionBuilder()
+        .setLabel("Fraternidade")
+        .setDescription("Assumir, trazer ou tratar assuntos de fraternidades")
+        .setEmoji("🤝")
+        .setValue("fraternidade"),
+      new StringSelectMenuOptionBuilder()
+        .setLabel("Universidade")
+        .setDescription("Docência, matrículas, cursos e assuntos universitários")
+        .setEmoji("🎓")
+        .setValue("universidade"),
+      new StringSelectMenuOptionBuilder()
+        .setLabel("Parcerias")
+        .setDescription("Parcerias com lojas de roupas, cabelos e outros serviços para FiveM")
+        .setEmoji("🏪")
+        .setValue("parcerias"),
     );
 
   return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu);

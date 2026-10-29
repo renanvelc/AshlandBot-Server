@@ -60,6 +60,24 @@ const EXPECTED_OPTIONS = [
     description: "Atendimento relacionado a assuntos ilegais",
     emoji: "⚖️",
   },
+  {
+    value: "fraternidade",
+    label: "Fraternidade",
+    description: "Assumir, trazer ou tratar assuntos de fraternidades",
+    emoji: "🤝",
+  },
+  {
+    value: "universidade",
+    label: "Universidade",
+    description: "Docência, matrículas, cursos e assuntos universitários",
+    emoji: "🎓",
+  },
+  {
+    value: "parcerias",
+    label: "Parcerias",
+    description: "Parcerias com lojas de roupas, cabelos e outros serviços para FiveM",
+    emoji: "🏪",
+  },
 ];
 
 function getTicketMenu(payload) {

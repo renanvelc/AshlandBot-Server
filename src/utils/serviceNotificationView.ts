@@ -24,6 +24,9 @@ const SERVICE_NAMES: Readonly<Record<string, string>> = {
   financeiro: "Financeiro",
   doacoes: "Doações",
   ilegal: "Ilegal",
+  fraternidade: "Fraternidade",
+  universidade: "Universidade",
+  parcerias: "Parcerias",
 };
 
 export interface ServiceNotificationViewData {

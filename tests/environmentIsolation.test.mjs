@@ -33,7 +33,6 @@ function developmentEnvironment(overrides = {}) {
     else if (key.endsWith("_URL")) environment[key] = "http://127.0.0.1:3842";
     else environment[key] = DISCORD_ID;
   }
-  environment.SERVICE_ROUTING_ROLES_JSON = "[]";
   return { ...environment, ...overrides };
 }
 
@@ -234,4 +233,21 @@ test("mensagens de configuração nunca incluem tokens ou segredos", () => {
   assert.equal(captured.includes(token), false);
   const source = readFileSync(resolve("src/config/runtimeEnvironment.ts"), "utf8");
   assert.doesNotMatch(source, /console\.(?:log|error|warn)\([^\n]*(?:token|secret)/i);
+});
+
+test("novas categorias são obrigatórias no Nexore sem herdar IDs de produção", () => {
+  for (const key of [
+    "FRATERNIDADE_TICKET_CATEGORY_ID",
+    "UNIVERSIDADE_TICKET_CATEGORY_ID",
+    "PARCERIAS_TICKET_CATEGORY_ID",
+  ]) {
+    assert.equal(DEVELOPMENT_REQUIRED_DISCORD_RESOURCES.includes(key), true);
+    assert.throws(
+      () => resolveDiscordRuntimeIdentity(developmentEnvironment({ [key]: "" })),
+      new RegExp(key),
+    );
+  }
+
+  const developmentExample = readFileSync(resolve(".env.development.example"), "utf8");
+  assert.doesNotMatch(developmentExample, /1563696528206336071|1563696617419440238|1565173075849248818/);
 });

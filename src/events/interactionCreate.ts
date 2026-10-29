@@ -35,8 +35,10 @@ import {
 import {
   handleServiceAssignmentButton,
   handleServiceAreaSelect,
+  handleServiceRoutePageButton,
   isServiceAssignmentButtonCustomId,
   isServiceAreaSelectCustomId,
+  isServiceRoutePageButtonCustomId,
 } from "../handlers/serviceAssignmentHandler.js";
 import {
   handleDenunciaConfirmationButton,
@@ -478,6 +480,59 @@ export function createIlegalModal() {
   return modal;
 }
 
+type NewTicketType = "fraternidade" | "universidade" | "parcerias";
+
+const NEW_TICKET_MODAL_CONTENT: Readonly<Record<NewTicketType, {
+  title: string;
+  subjectPlaceholder: string;
+  descriptionPlaceholder: string;
+}>> = {
+  fraternidade: {
+    title: "Atendimento — Fraternidade",
+    subjectPlaceholder: "Ex.: Trazer minha fraternidade para Ashland",
+    descriptionPlaceholder: "Ex.: Tenho fraternidade com 12 integrantes e gostaria de saber como oficializá-la na universidade.",
+  },
+  universidade: {
+    title: "Atendimento — Universidade",
+    subjectPlaceholder: "Ex.: Interesse em ingressar como professor",
+    descriptionPlaceholder: "Ex.: Gostaria de lecionar Direito na universidade e saber os requisitos para me candidatar.",
+  },
+  parcerias: {
+    title: "Atendimento — Parcerias",
+    subjectPlaceholder: "Ex.: Parceria com loja de roupas personalizadas",
+    descriptionPlaceholder: "Ex.: Tenho uma loja de roupas e cabelos para FiveM e gostaria de propor uma parceria com Ashland.",
+  },
+};
+
+export function createNewTicketModal(type: NewTicketType) {
+  const content = NEW_TICKET_MODAL_CONTENT[type];
+  const modal = new ModalBuilder()
+    .setCustomId(`ticket_modal_${type}`)
+    .setTitle(content.title);
+
+  const subjectInput = new TextInputBuilder()
+    .setCustomId(`${type}_subject`)
+    .setLabel("Qual o assunto do seu atendimento?")
+    .setPlaceholder(content.subjectPlaceholder)
+    .setStyle(TextInputStyle.Short)
+    .setRequired(true)
+    .setMaxLength(100);
+
+  const descriptionInput = new TextInputBuilder()
+    .setCustomId(`${type}_description`)
+    .setLabel("Descreva sua solicitação")
+    .setPlaceholder(content.descriptionPlaceholder)
+    .setStyle(TextInputStyle.Paragraph)
+    .setRequired(true)
+    .setMaxLength(1500);
+
+  modal.addComponents(
+    new ActionRowBuilder<TextInputBuilder>().addComponents(subjectInput),
+    new ActionRowBuilder<TextInputBuilder>().addComponents(descriptionInput),
+  );
+  return modal;
+}
+
 // ==========================================
 // HANDLE INTERACTION
 // ==========================================
@@ -588,6 +643,11 @@ if (type === "doacoes") {
 
 if (type === "ilegal") {
   await interaction.showModal(createIlegalModal());
+  return;
+}
+
+if (type === "fraternidade" || type === "universidade" || type === "parcerias") {
+  await interaction.showModal(createNewTicketModal(type));
   return;
 }
 
@@ -853,6 +913,15 @@ if (interaction.customId === "ticket_modal_ilegal") {
 
   return;
 }
+
+for (const type of ["fraternidade", "universidade", "parcerias"] as const) {
+  if (interaction.customId === `ticket_modal_${type}`) {
+    const subject = interaction.fields.getTextInputValue(`${type}_subject`);
+    const description = interaction.fields.getTextInputValue(`${type}_description`);
+    await createTicket(interaction, type, { subject, description });
+    return;
+  }
+}
   }
 
   // ========================================
@@ -860,6 +929,11 @@ if (interaction.customId === "ticket_modal_ilegal") {
   // ========================================
 
   if (interaction.isButton()) {
+
+    if (isServiceRoutePageButtonCustomId(interaction.customId)) {
+      await handleServiceRoutePageButton(interaction);
+      return;
+    }
 
     if (isServiceAddPlayerButtonCustomId(interaction.customId)) {
       await handleServiceAddPlayerButton(interaction);

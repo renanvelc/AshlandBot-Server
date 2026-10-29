@@ -10,6 +10,9 @@ const LEGACY_INITIAL_TICKET_ROLE_IDS: Readonly<Record<string, string | null>> = 
   financeiro: "1547745797586554910",
   doacoes: null,
   ilegal: "1547745566291787868",
+  fraternidade: "1521162540825186344",
+  universidade: "1547745286481387551",
+  parcerias: null,
 };
 
 const LEGACY_ADDITIONAL_VIEW_ROLE_IDS: Readonly<Record<string, readonly string[]>> = {
@@ -22,10 +25,13 @@ const LEGACY_ADDITIONAL_VIEW_ROLE_IDS: Readonly<Record<string, readonly string[]
   financeiro: ["1548456155028922518"],
   doacoes: [],
   ilegal: ["1547745566291787868", "1548456025508675697"],
+  fraternidade: [],
+  universidade: [],
+  parcerias: [],
   proposta: ["1547745022290432043", "1548455755815063572"],
 };
 
-const LEGACY_ROUTING_ROLES = [
+export const SERVICE_ROUTING_ROLES = [
   { label: "C-Level", roleId: "1520917936888352828" },
   { label: "Administrador", roleId: "1520917033393586296" },
   { label: "Supervisor", roleId: "1541221082940313670" },
@@ -39,6 +45,7 @@ const LEGACY_ROUTING_ROLES = [
   { label: "Equipe Hospital", roleId: "1547744816450764891" },
   { label: "Equipe Comércios", roleId: "1547745022290432043" },
   { label: "Equipe Creators", roleId: "1547745200942751864" },
+  { label: "Equipe Fraternidade", roleId: "1521162540825186344" },
   { label: "Equipe Universidade", roleId: "1547745286481387551" },
   { label: "Equipe Judiciário", roleId: "1547745398670622740" },
   { label: "Equipe Ilegal", roleId: "1547745566291787868" },
@@ -76,16 +83,6 @@ export function configuredAdditionalViewRoleIds(): Readonly<Record<string, reado
   return parsedJson("TICKET_ADDITIONAL_VIEW_ROLE_IDS_JSON", LEGACY_ADDITIONAL_VIEW_ROLE_IDS);
 }
 
-export function configuredRoutingRoles(): readonly { label: string; roleId: string }[] {
-  const value = parsedJson<unknown>("SERVICE_ROUTING_ROLES_JSON", LEGACY_ROUTING_ROLES);
-  return Array.isArray(value)
-    ? value.filter((entry): entry is { label: string; roleId: string } =>
-        Boolean(entry) && typeof entry === "object" &&
-        "label" in entry && typeof entry.label === "string" &&
-        "roleId" in entry && typeof entry.roleId === "string" && DISCORD_ID.test(entry.roleId))
-    : [];
-}
-
 function configuredIdList(key: string, fallback: readonly string[]): readonly string[] {
   const raw = process.env[key]?.trim();
   if (!raw) return getAppEnvironment() === "production" ? fallback : [];
@@ -103,4 +100,21 @@ export function configuredDenunciaManagerRoleIds(): readonly string[] {
 export function configuredIlegalCategoryId(): string {
   const configured = process.env.ILEGAL_TICKET_CATEGORY_ID?.trim();
   return configured || (getAppEnvironment() === "production" ? LEGACY_ILEGAL_CATEGORY_ID : "");
+}
+
+export function configuredTicketCategoryIds(): Readonly<Record<string, string | undefined>> {
+  return {
+    suporte: process.env.SUPPORT_TICKET_CATEGORY_ID,
+    denuncia: process.env.DENUNCIA_TICKET_CATEGORY_ID,
+    bugs: process.env.BUGS_TICKET_CATEGORY_ID,
+    eventos: process.env.EVENTOS_TICKET_CATEGORY_ID,
+    creators: process.env.CREATORS_TICKET_CATEGORY_ID,
+    lore: process.env.LORE_TICKET_CATEGORY_ID,
+    financeiro: process.env.FINANCEIRO_TICKET_CATEGORY_ID,
+    doacoes: process.env.DOACOES_TICKET_CATEGORY_ID,
+    ilegal: configuredIlegalCategoryId(),
+    fraternidade: process.env.FRATERNIDADE_TICKET_CATEGORY_ID,
+    universidade: process.env.UNIVERSIDADE_TICKET_CATEGORY_ID,
+    parcerias: process.env.PARCERIAS_TICKET_CATEGORY_ID,
+  };
 }

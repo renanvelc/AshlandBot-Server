@@ -45,6 +45,9 @@ const EXPECTED_VISIBILITY = {
   ],
   doacoes: GLOBAL_ROLES,
   ilegal: [...GLOBAL_ROLES, EQUIPE_ILEGAL, RESPONSAVEL_ILEGAL],
+  fraternidade: [...GLOBAL_ROLES, "1521162540825186344"],
+  universidade: [...GLOBAL_ROLES, "1547745286481387551"],
+  parcerias: GLOBAL_ROLES,
   proposta: [
     ...GLOBAL_ROLES,
     "1547745022290432043",
@@ -104,6 +107,9 @@ test("assignedRoleId permanece somente a equipe inicial de atendimento", () => {
     financeiro: "1547745797586554910",
     doacoes: null,
     ilegal: EQUIPE_ILEGAL,
+    fraternidade: "1521162540825186344",
+    universidade: "1547745286481387551",
+    parcerias: null,
   });
 
   for (const globalRoleId of GLOBAL_ROLES) {

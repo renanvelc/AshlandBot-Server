@@ -51,10 +51,12 @@ Para uma instalação nova, copie `.env.example` para `.env` e preencha todas as
 - `MIN_ACCOUNT_AGE_DAYS`: idade mínima da conta Discord, em dias, para completar a entrada. Use `0` para desativar efetivamente a restrição; valores ausentes, vazios, inválidos ou negativos preservam a entrada normal por segurança.
 - `SECURITY_LOG_CHANNEL_ID`: canal que recebe os registros de contas abaixo da idade mínima e o resultado da DM e da remoção.
 - `ADMIN_ROLE_IDS`: IDs de cargos da Staff, separados por vírgula.
-- `TICKET_PANEL_CHANNEL_ID`: canal onde `/send-ticket` publica a Central de Atendimento.
+- `TICKET_PANEL_CHANNEL_ID`: canal da Central de Atendimento.
+- `TICKET_PANEL_MESSAGE_ID`: mensagem pública já existente. Quando preenchido, `/send-ticket` edita essa mensagem; se o ID estiver incorreto, o comando falha sem publicar uma duplicata.
 - `PROPOSTA_CHANNEL_ID` e `PROPOSTA_CATEGORY_ID`: canal da Central de Propostas e categoria dos canais de proposta.
 - `SUGGESTION_CHANNEL_ID`: canal público em que mensagens textuais são transformadas em sugestões organizadas.
-- `SUPPORT_TICKET_CATEGORY_ID`, `DENUNCIA_TICKET_CATEGORY_ID`, `BUGS_TICKET_CATEGORY_ID`, `EVENTOS_TICKET_CATEGORY_ID`, `CREATORS_TICKET_CATEGORY_ID`, `LORE_TICKET_CATEGORY_ID`, `FINANCEIRO_TICKET_CATEGORY_ID`, `DOACOES_TICKET_CATEGORY_ID`: categorias dos tickets.
+- `SUPPORT_TICKET_CATEGORY_ID`, `DENUNCIA_TICKET_CATEGORY_ID`, `BUGS_TICKET_CATEGORY_ID`, `EVENTOS_TICKET_CATEGORY_ID`, `CREATORS_TICKET_CATEGORY_ID`, `LORE_TICKET_CATEGORY_ID`, `FINANCEIRO_TICKET_CATEGORY_ID`, `DOACOES_TICKET_CATEGORY_ID` e `ILEGAL_TICKET_CATEGORY_ID`: categorias dos tickets existentes.
+- `FRATERNIDADE_TICKET_CATEGORY_ID`, `UNIVERSIDADE_TICKET_CATEGORY_ID` e `PARCERIAS_TICKET_CATEGORY_ID`: categorias novas. Em produção Ashland, use respectivamente `1563696528206336071`, `1563696617419440238` e `1565173075849248818`. No Nexore, configure IDs próprios da guild de testes.
 - `LOG_CHANNEL_ID`: canal que recebe transcripts.
 - `GITBOOK_RULES_URL` e `RULES_CHANNEL_ID`: URL e canal usados por `/setuprules`.
 
@@ -67,6 +69,36 @@ Somente usuários humanos recebem o cargo Visitante. Entradas de bots e integra�
 Contas humanas abaixo de `MIN_ACCOUNT_AGE_DAYS` recebem uma tentativa de aviso por DM e são removidas sem banimento. Contas com exatamente o limite configurado são aceitas. A comparação usa o tempo exato em milissegundos, sem arredondar dias. Configure no canal de segurança as mesmas permissões de visualização e envio usadas pelos demais canais de log.
 
 Se a aplicação Discord for transferida para outra conta, atualize `DISCORD_TOKEN` e `CLIENT_ID`; atualize `GUILD_ID`, canais, categorias e cargos apenas se o bot passar a atender outro servidor.
+
+### Atualização do painel público existente
+
+Para atualizar o painel que já está publicado, sem criar uma segunda mensagem:
+
+1. No Discord, ative **Configurações do usuário > Avançado > Modo desenvolvedor**. Clique com o botão direito na mensagem atual da Central de Atendimento e use **Copiar ID da mensagem**. Confirme também o ID do canal que contém essa mensagem.
+2. Confirme que a mensagem foi publicada pela mesma aplicação/bot que será executada depois do deploy. O Discord não permite que um bot edite a mensagem de outro autor.
+3. No `.env` de produção, mantenha os dois valores sem aspas:
+
+   ```env
+   TICKET_PANEL_CHANNEL_ID=ID_DO_CANAL_QUE_CONTEM_O_PAINEL
+   TICKET_PANEL_MESSAGE_ID=ID_DA_MENSAGEM_JA_EXISTENTE
+   ```
+
+4. Carregue o ambiente atualizado no processo. No fluxo automatizado, `scripts/update.ps1` identifica `TICKET_PANEL_MESSAGE_ID` como uma variável nova e solicita seu valor antes do build e do reinício. Informe o ID da mensagem existente. Se a chave já existir no `.env`, mas estiver vazia ou incorreta, corrija-a manualmente: o script compara os nomes das variáveis e não substitui valores já presentes. O reinício feito pelo script usa `--update-env`. No fluxo manual, execute `pm2 restart AshlandBot --update-env` depois de salvar o `.env`.
+5. Depois do deploy e do reinício, use `/send-ticket` **uma única vez**, com uma conta que tenha `Administrator`. O canal em que o comando é executado não altera o destino: o bot busca a mensagem no `TICKET_PANEL_CHANNEL_ID` e chama a edição da mensagem indicada por `TICKET_PANEL_MESSAGE_ID`.
+6. Só considere a operação concluída ao receber a resposta ephemeral **Central de Atendimento atualizada sem criar outra mensagem**. Confirme no Discord que o ID da mensagem continua igual e que as opções novas aparecem no mesmo painel.
+
+O bot precisa visualizar o canal, consultar o histórico e enviar mensagens nele. As proteções do comando são deliberadamente conservadoras:
+
+- `TICKET_PANEL_MESSAGE_ID` ausente ou vazio: `/send-ticket` publica um painel novo. Não execute o comando nesse estado durante uma atualização.
+- ID inexistente, ID de outro canal ou mensagem inacessível: o comando informa que a mensagem não foi encontrada e não publica outra.
+- Mensagem pertencente a outro autor: o comando recusa a edição e não publica outra.
+- Falha ao editar: o comando retorna erro e não usa publicação como fallback.
+
+Não use `/setup-ticket` para esta operação. Esse comando sempre responde com um novo painel no canal da interação e, portanto, pode gerar uma duplicata.
+
+Os cargos de encaminhamento incluem `Equipe Fraternidade` (`1521162540825186344`) e `Equipe Universidade` (`1547745286481387551`) na lista interna compartilhada por production e development. Parcerias permanece no atendimento geral e não possui cargo nem opção exclusiva de encaminhamento.
+
+Os exemplos longos do segundo campo dos três novos modais foram condensados para até 100 caracteres, limite obrigatório de placeholder do Discord, sem alterar o sentido de cada exemplo.
 
 ### Sistema de Sugestões
 

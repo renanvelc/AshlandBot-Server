@@ -1,6 +1,8 @@
 import {
   ActionRowBuilder,
+  ButtonBuilder,
   ButtonInteraction,
+  ButtonStyle,
   ChannelType,
   GuildMember,
   Message,
@@ -41,7 +43,7 @@ import {
 } from "../services/denunciaServiceMessageRefresh.js";
 import {
   configuredClaimBypassRoleIds,
-  configuredRoutingRoles,
+  SERVICE_ROUTING_ROLES,
 } from "../config/discordResources.js";
 
 export {
@@ -60,13 +62,15 @@ const buttonIds: Record<ServiceKind, { claim: string; route: string; close: stri
   },
 };
 
-const ALLOWED_ROUTING_ROLES = configuredRoutingRoles();
 const allowedRoutingRoleIds = new Set<string>(
-  ALLOWED_ROUTING_ROLES.map((area) => area.roleId),
+  SERVICE_ROUTING_ROLES.map((area) => area.roleId),
 );
 export const CLAIM_AREA_BYPASS_ROLE_IDS = configuredClaimBypassRoleIds();
 const areaSelectPattern =
-  /^service_route_area_select:(ticket|proposal):([1-9]\d*):([1-9]\d*)$/;
+  /^service_route_area_select:(ticket|proposal):([1-9]\d*):([1-9]\d*)(?::(\d+))?$/;
+const areaPagePattern =
+  /^service_route_area_page:(ticket|proposal):([1-9]\d*):([1-9]\d*):(\d+)$/;
+const ROUTING_PAGE_SIZE = 25;
 const CHANNEL_NAME_DEBOUNCE_MS = 2_500;
 let channelNameRequestSequence = 0;
 
@@ -89,6 +93,70 @@ interface AreaSelectData {
   serviceKind: ServiceKind;
   channelId: string;
   initiatingStaffId: string;
+}
+
+interface AreaPageData extends AreaSelectData {
+  page: number;
+}
+
+export interface RoutingRoleOption {
+  label: string;
+  roleId: string;
+}
+
+export function buildServiceRoutingComponents(
+  roles: readonly RoutingRoleOption[],
+  serviceKind: ServiceKind,
+  channelId: string,
+  initiatingStaffId: string,
+  page = 0,
+): ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>[] {
+  if (roles.length === 0) return [];
+
+  const pageCount = Math.ceil(roles.length / ROUTING_PAGE_SIZE);
+  const currentPage = Math.min(Math.max(page, 0), pageCount - 1);
+  const pageRoles = roles.slice(
+    currentPage * ROUTING_PAGE_SIZE,
+    (currentPage + 1) * ROUTING_PAGE_SIZE,
+  );
+  const selectMenu = new StringSelectMenuBuilder()
+    .setCustomId(
+      `service_route_area_select:${serviceKind}:${channelId}:${initiatingStaffId}:${currentPage}`,
+    )
+    .setPlaceholder(pageCount === 1
+      ? "Selecionar área"
+      : `Selecionar área — página ${currentPage + 1}/${pageCount}`)
+    .setMinValues(1)
+    .setMaxValues(1)
+    .addOptions(pageRoles.map((area) => ({
+      label: area.label,
+      value: area.roleId,
+    })));
+
+  const rows: ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>[] = [
+    new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(selectMenu),
+  ];
+  if (pageCount > 1) {
+    rows.push(
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder()
+          .setCustomId(
+            `service_route_area_page:${serviceKind}:${channelId}:${initiatingStaffId}:${Math.max(currentPage - 1, 0)}`,
+          )
+          .setLabel("Anterior")
+          .setStyle(ButtonStyle.Secondary)
+          .setDisabled(currentPage === 0),
+        new ButtonBuilder()
+          .setCustomId(
+            `service_route_area_page:${serviceKind}:${channelId}:${initiatingStaffId}:${Math.min(currentPage + 1, pageCount - 1)}`,
+          )
+          .setLabel("Próxima")
+          .setStyle(ButtonStyle.Secondary)
+          .setDisabled(currentPage === pageCount - 1),
+      ),
+    );
+  }
+  return rows;
 }
 
 export function canClaimService(
@@ -234,6 +302,17 @@ function parseAreaSelectCustomId(customId: string): AreaSelectData | undefined {
     serviceKind: match[1] as ServiceKind,
     channelId: match[2],
     initiatingStaffId: match[3],
+  };
+}
+
+function parseAreaPageCustomId(customId: string): AreaPageData | undefined {
+  const match = areaPagePattern.exec(customId);
+  if (!match) return undefined;
+  return {
+    serviceKind: match[1] as ServiceKind,
+    channelId: match[2],
+    initiatingStaffId: match[3],
+    page: Number(match[4]),
   };
 }
 
@@ -614,6 +693,10 @@ export function isServiceAreaSelectCustomId(customId: string): boolean {
   return parseAreaSelectCustomId(customId) !== undefined;
 }
 
+export function isServiceRoutePageButtonCustomId(customId: string): boolean {
+  return parseAreaPageCustomId(customId) !== undefined;
+}
+
 function getButtonAction(
   customId: string,
 ): { serviceKind: ServiceKind; action: "claim" | "route" } | undefined {
@@ -807,10 +890,11 @@ async function claimService(
   }
 }
 
-async function requestRoute(
+export async function requestRoute(
   interaction: ButtonInteraction<"cached">,
   channel: TextChannel,
   serviceKind: ServiceKind,
+  routingRoles: readonly RoutingRoleOption[] = SERVICE_ROUTING_ROLES,
 ): Promise<void> {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
@@ -854,23 +938,88 @@ async function requestRoute(
     return;
   }
 
-  const selectMenu = new StringSelectMenuBuilder()
-    .setCustomId(
-      `service_route_area_select:${serviceKind}:${channel.id}:${interaction.user.id}`,
-    )
-    .setPlaceholder("Selecionar área")
-    .setMinValues(1)
-    .setMaxValues(1)
-    .addOptions(
-      ALLOWED_ROUTING_ROLES.map((area) => ({
-        label: area.label,
-        value: area.roleId,
-      })),
-    );
+  const components = buildServiceRoutingComponents(
+    routingRoles,
+    serviceKind,
+    channel.id,
+    interaction.user.id,
+  );
+  if (components.length === 0) {
+    await interaction.editReply({
+      content:
+        "❌ O encaminhamento não está disponível porque nenhuma equipe foi configurada para recebê-lo.",
+      components: [],
+      allowedMentions: { parse: [] },
+    });
+    return;
+  }
 
   await interaction.editReply({
     content: "Selecione a área que receberá este atendimento:",
-    components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(selectMenu)],
+    components,
+  });
+}
+
+export async function handleServiceRoutePageButton(
+  interaction: ButtonInteraction,
+): Promise<void> {
+  const pageData = parseAreaPageCustomId(interaction.customId);
+  if (!pageData) return;
+
+  if (
+    !interaction.inCachedGuild() ||
+    interaction.channel?.type !== ChannelType.GuildText ||
+    interaction.channel.id !== pageData.channelId
+  ) {
+    await interaction.reply({
+      content: "❌ Esta página não pertence a um atendimento válido.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+  if (
+    interaction.user.id !== pageData.initiatingStaffId ||
+    interaction.user.bot ||
+    !canManageTickets(interaction.member)
+  ) {
+    await interaction.reply({
+      content: "❌ Somente o staff que iniciou este encaminhamento pode navegar pelas equipes.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  await interaction.deferUpdate();
+  const channel = interaction.channel;
+  const validationError = await enqueueServiceAction(channel.id, () => {
+    const assignment = serviceAssignmentStore.getByChannelId(channel.id);
+    const storedServiceError = validateStoredService(
+      assignment,
+      interaction.guildId,
+      channel.id,
+      pageData.serviceKind,
+    );
+    if (storedServiceError) return storedServiceError;
+    if (assignment?.isClosing) return "❌ Este atendimento já está em processo de fechamento.";
+    if (assignment?.assignedStaffId !== interaction.user.id) {
+      return "❌ Você não é mais o responsável por este atendimento.";
+    }
+    return undefined;
+  });
+  if (validationError) {
+    await interaction.editReply({ content: validationError, components: [] });
+    return;
+  }
+
+  await interaction.editReply({
+    content: "Selecione a área que receberá este atendimento:",
+    components: buildServiceRoutingComponents(
+      SERVICE_ROUTING_ROLES,
+      pageData.serviceKind,
+      pageData.channelId,
+      pageData.initiatingStaffId,
+      pageData.page,
+    ),
   });
 }
 

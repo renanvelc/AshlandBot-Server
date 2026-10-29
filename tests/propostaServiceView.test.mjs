@@ -375,7 +375,7 @@ test("integração mantém fallback V1 de denúncia e select de encaminhamento",
   );
   assert.match(
     source,
-    /service_route_area_select:\$\{serviceKind\}:\$\{channel\.id\}:\$\{interaction\.user\.id\}/,
+    /service_route_area_select:\$\{serviceKind\}:\$\{channelId\}:\$\{initiatingStaffId\}:\$\{currentPage\}/,
   );
   assert.match(
     source,

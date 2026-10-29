@@ -25,6 +25,9 @@ export const COMMON_TICKET_TYPES = [
   "financeiro",
   "doacoes",
   "ilegal",
+  "fraternidade",
+  "universidade",
+  "parcerias",
 ] as const;
 
 export type CommonTicketType = (typeof COMMON_TICKET_TYPES)[number];
@@ -173,6 +176,24 @@ function ticketPresentation(
         title: "Atendimento Ilegal",
         introduction:
           "Sua solicitação foi registrada e será analisada pela equipe responsável.",
+        fields: commonFields(),
+      };
+    case "fraternidade":
+      return {
+        title: "Atendimento — Fraternidade",
+        introduction: "Sua solicitação foi registrada e será analisada pela equipe responsável.",
+        fields: commonFields(),
+      };
+    case "universidade":
+      return {
+        title: "Atendimento — Universidade",
+        introduction: "Sua solicitação foi registrada e será analisada pela equipe responsável.",
+        fields: commonFields(),
+      };
+    case "parcerias":
+      return {
+        title: "Atendimento — Parcerias",
+        introduction: "Sua solicitação foi registrada e será analisada pela equipe responsável.",
         fields: commonFields(),
       };
   }

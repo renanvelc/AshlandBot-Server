@@ -96,6 +96,9 @@ test("todos os tipos comuns geram payload Components V2 sem content ou embeds", 
     "financeiro",
     "doacoes",
     "ilegal",
+    "fraternidade",
+    "universidade",
+    "parcerias",
   ]);
 
   for (const type of COMMON_TICKET_TYPES) {
